@@ -27,7 +27,7 @@ Diese App ist ein unabhängiges, inoffizielles Hilfsprogramm und steht in keiner
 ### 5. Kontakt
 Bei Fragen zu dieser Datenschutzerklärung kontaktieren Sie bitte:  
 **Guzel Gimadieva**  
-E-Mail: YOUR_EMAIL@EXAMPLE.COM
+E-Mail: gimadieva@gmail.com
 
 ---
 
@@ -61,4 +61,4 @@ This application is an independent, unofficial utility and is not affiliated wit
 ### 6. Contact
 If you have any questions about this Privacy Policy, please contact:  
 **Guzel Gimadieva**  
-Email: YOUR_EMAIL@EXAMPLE.COM
+Email: gimadieva@gmail.com
