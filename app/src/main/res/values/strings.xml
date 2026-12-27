@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GABL Waste Collection Calendar</string>
+    <string name="region_bruck">Bruck an der Leitha District</string>
+
+    <!-- Onboarding: Address Lookup -->
+    <string name="address_title">GABL Waste Collection Calendar</string>
+    <string name="address_subtitle">Find your street or municipality to view your pickup calendar</string>
+    <string name="address_add_title">Add Address</string>
+    <string name="address_search_placeholder">Search street, village, or town…</string>
+    <string name="address_no_results">No matching address found in Bruck an der Leitha region.</string>
+    <string name="btn_continue">Continue</string>
+
+    <!-- Onboarding / Edit: Waste Types -->
+    <string name="waste_title">Select Waste Types</string>
+    <string name="waste_subtitle">Choose categories and pickup intervals for %1$s</string>
+    <string name="waste_ambiguous_route">Your street has no fixed route in the GABL calendar. Choose your usual collection day, or ask GABL (www.gabl.gv.at).</string>
+    <string name="waste_route_unknown">I don\'t know yet</string>
+    <string name="route_missing_notice">Choose your pickup route for: %1$s. Until then, these pickups are missing from the calendar and reminders.</string>
+    <string name="btn_finish_setup">Finish Setup</string>
+    <string name="btn_save_changes">Save Changes</string>
+
+    <!-- Calendar Screen -->
+    <string name="nav_calendar">Calendar</string>
+    <string name="nav_settings">Settings</string>
+    <string name="btn_today">Today</string>
+    <string name="btn_add_address">Add address</string>
+    <string name="btn_switch_language">Switch language</string>
+    <string name="next_pickup_label">Next Pickup:</string>
+    <string name="next_pickup_today">Today, %1$s · %2$s</string>
+    <string name="next_pickup_tomorrow">Tomorrow, %1$s · %2$s</string>
+    <string name="next_pickup_date">%1$s · %2$s</string>
+    <string name="no_upcoming_pickups">No upcoming pickups in the loaded calendar period</string>
+
+    <!-- Date Details Bottom Sheet -->
+    <string name="put_bin_out_by">Put bin out by %1$s</string>
+    <string name="Scheduled_for_this_day">Scheduled for pickup · Put bin out by %1$s</string>
+    <string name="drop_off_open">Recycling centre open</string>
+    <string name="next_2_scheduled_dates">Next 2 Scheduled Dates</string>
+    <string name="no_more_dates_in_calendar">No further dates in loaded calendar</string>
+    <string name="no_pickups_on_date">No pickups scheduled for this date.</string>
+    <string name="btn_close">Close</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_addresses_header">Addresses</string>
+    <string name="settings_address_active_badge">Active</string>
+    <string name="settings_add_additional_address">Add Additional Address</string>
+    <string name="settings_delete_address">Remove address</string>
+    <string name="settings_delete_address_confirm_title">Remove Address?</string>
+    <string name="settings_delete_address_confirm_body">Remove \"%1$s\" and its waste configuration?</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="btn_remove">Remove</string>
+
+    <string name="settings_waste_header">Waste Types</string>
+    <string name="settings_manage_waste">Manage Waste Categories</string>
+    <string name="settings_manage_waste_subtitle">&amp; Frequency (%1$d selected)</string>
+
+    <string name="settings_reminders_header">Reminders</string>
+    <string name="settings_reminders_for">Address: %1$s</string>
+    <string name="settings_reminders_per_address_hint">Each address has its own reminders. To change another one, select it in the list above.</string>
+    <string name="settings_no_reminders">No reminders</string>
+    <string name="settings_reminder_summary_weekly">Weekly: %1$s, %2$s</string>
+    <string name="settings_reminder_master">Reminder notifications</string>
+    <string name="settings_per_pickup_title">Before scheduled pickup</string>
+    <string name="settings_remind_me">Remind me</string>
+    <string name="settings_remind_same_day">Same day</string>
+    <string name="settings_remind_1_day">1 day before</string>
+    <string name="settings_remind_2_days">2 days before</string>
+    <string name="settings_at_time">At</string>
+
+    <string name="settings_weekly_title">Weekly summary</string>
+    <string name="settings_weekly_day">Day of week</string>
+
+    <string name="btn_setup_reminder">Setup Reminder</string>
+    <string name="btn_remove_reminders">Remove reminders for this address</string>
+    <string name="reminder_saved_confirmation">Reminders saved: %1$s</string>
+    <string name="reminder_saved_inexact">Reminders saved, but they may arrive late. Allow exact alarms to get them on time.</string>
+    <string name="reminder_same_day_too_late">Bins must be out by 06:00, so a same-day reminder has to be earlier.</string>
+    <string name="reminder_disabled_confirmation">Reminders turned off: %1$s</string>
+    <string name="reminders_removed_confirmation">Reminders removed: %1$s</string>
+    <string name="reminder_select_at_least_one_mode">Enable at least one reminder type (before pickup or weekly summary).</string>
+    <string name="notification_permission_denied">Notifications are blocked. Open App Settings to allow pickup reminders.</string>
+    <string name="btn_open_settings">Open Settings</string>
+
+    <string name="settings_appearance_header">Appearance</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+
+    <string name="settings_language_header">Language</string>
+    <string name="lang_de">Deutsch</string>
+    <string name="lang_en">English</string>
+    <string name="lang_sk">Slovenčina</string>
+    <string name="lang_hu">Magyar</string>
+
+    <string name="settings_more_info_header">More information</string>
+    <string name="settings_gabl_website">Open GABL website</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_pickup_name">Pickup Reminders</string>
+    <string name="notif_channel_pickup_desc">Reminders before scheduled trash pickups</string>
+    <string name="notif_channel_weekly_name">Weekly Pickup Summary</string>
+    <string name="notif_channel_weekly_desc">Weekly overview of upcoming trash pickups</string>
+    <string name="notif_pickup_title">Trash Pickup (%1$s)</string>
+    <string name="notif_weekly_title">Upcoming Pickups This Week</string>
+</resources>

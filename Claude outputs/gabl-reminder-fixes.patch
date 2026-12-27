@@ -1,0 +1,2752 @@
+diff -ruN orig/.gitignore new/.gitignore
+--- orig/.gitignore	2026-12-27 11:31:57.187769938 +0100
++++ new/.gitignore	2026-12-27 13:09:01.459022683 +0100
+@@ -9,3 +9,5 @@
+ .cxx
+ local.properties
+ app/build
++*.jks
++*.keystore
+diff -ruN orig/app/build.gradle.kts new/app/build.gradle.kts
+--- orig/app/build.gradle.kts	2026-12-27 13:09:11.708304419 +0100
++++ new/app/build.gradle.kts	2026-12-27 13:09:01.458079727 +0100
+@@ -5,14 +5,17 @@
+     alias(libs.plugins.kotlin.serialization)
+ }
+ 
++// Set by build-release.sh, so that no password is ever saved in the project
++val uploadKeystore: String? = System.getenv("UPLOAD_KEYSTORE")
++
+ android {
+     namespace = "at.gabl.calendar"
+-    compileSdk = 35
++    compileSdk = 36
+ 
+     defaultConfig {
+         applicationId = "com.guzelgimadieva.trash"
+         minSdk = 26
+-        targetSdk = 35
++        targetSdk = 36
+         versionCode = 1
+         versionName = "1.0.0"
+ 
+@@ -22,9 +25,23 @@
+         }
+     }
+ 
++    signingConfigs {
++        if (uploadKeystore != null) {
++            create("release") {
++                storeFile = file(uploadKeystore)
++                storePassword = System.getenv("UPLOAD_KEYSTORE_PASSWORD")
++                keyAlias = System.getenv("UPLOAD_KEY_ALIAS")
++                keyPassword = System.getenv("UPLOAD_KEYSTORE_PASSWORD")
++            }
++        }
++    }
++
+     buildTypes {
+         release {
+-            isMinifyEnabled = false
++            // R8: removes unused code, obfuscates the rest and drops unused resources
++            isMinifyEnabled = true
++            isShrinkResources = true
++            signingConfig = signingConfigs.findByName("release")
+             proguardFiles(
+                 getDefaultProguardFile("proguard-android-optimize.txt"),
+                 "proguard-rules.pro"
+diff -ruN orig/app/proguard-rules.pro new/app/proguard-rules.pro
+--- orig/app/proguard-rules.pro	2026-12-27 11:31:57.201383209 +0100
++++ new/app/proguard-rules.pro	2026-12-27 13:09:01.458811120 +0100
+@@ -14,3 +14,7 @@
+ -keepclasseswithmembers class at.gabl.calendar.** {
+     kotlinx.serialization.KSerializer serializer(...);
+ }
++
++# Keep line numbers so Play Console can turn obfuscated crash reports back into readable ones
++-keepattributes SourceFile, LineNumberTable
++-renamesourcefileattribute SourceFile
+diff -ruN orig/app/src/main/AndroidManifest.xml new/app/src/main/AndroidManifest.xml
+--- orig/app/src/main/AndroidManifest.xml	2026-12-27 11:31:57.189817465 +0100
++++ new/app/src/main/AndroidManifest.xml	2026-12-27 12:46:56.180924383 +0100
+@@ -9,7 +9,7 @@
+         android:name=".GablApplication"
+         android:allowBackup="true"
+         android:icon="@mipmap/ic_launcher"
+-        android:label="@string/app_name"
++        android:label="@string/app_label"
+         android:roundIcon="@mipmap/ic_launcher_round"
+         android:supportsRtl="true"
+         android:theme="@style/Theme.GablCalendar">
+@@ -37,6 +37,7 @@
+                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                 <action android:name="android.intent.action.TIME_SET" />
+                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
++                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+             </intent-filter>
+         </receiver>
+ 
+diff -ruN orig/app/src/main/java/at/gabl/calendar/data/UserPreferencesStore.kt new/app/src/main/java/at/gabl/calendar/data/UserPreferencesStore.kt
+--- orig/app/src/main/java/at/gabl/calendar/data/UserPreferencesStore.kt	2026-12-27 11:31:57.194503270 +0100
++++ new/app/src/main/java/at/gabl/calendar/data/UserPreferencesStore.kt	2026-12-27 12:39:10.665235851 +0100
+@@ -4,6 +4,7 @@
+ import androidx.datastore.core.DataStore
+ import androidx.datastore.preferences.core.Preferences
+ import androidx.datastore.preferences.core.edit
++import androidx.datastore.preferences.core.longPreferencesKey
+ import androidx.datastore.preferences.core.stringPreferencesKey
+ import androidx.datastore.preferences.preferencesDataStore
+ import at.gabl.calendar.data.model.AppLanguage
+@@ -12,10 +13,12 @@
+ import at.gabl.calendar.data.model.SavedAddressConfig
+ import at.gabl.calendar.data.model.UserPreferencesState
+ import kotlinx.coroutines.flow.Flow
++import kotlinx.coroutines.flow.distinctUntilChanged
+ import kotlinx.coroutines.flow.first
+ import kotlinx.coroutines.flow.map
+ import kotlinx.serialization.encodeToString
+ import kotlinx.serialization.json.Json
++import java.time.Instant
+ 
+ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "gabl_user_prefs")
+ 
+@@ -33,30 +36,20 @@
+         if (raw.isNullOrBlank()) {
+             UserPreferencesState()
+         } else {
+-            runCatching { json.decodeFromString<UserPreferencesState>(raw) }
+-                .getOrDefault(UserPreferencesState())
++            decode(raw) ?: UserPreferencesState()
+         }
+-    }
++    }.distinctUntilChanged()
+ 
+     suspend fun getSnapshot(): UserPreferencesState = preferencesFlow.first()
+ 
+     suspend fun upsertAddress(address: SavedAddressConfig, setActive: Boolean = true) {
+         updateState { current ->
+-            val existingIndex = current.savedAddresses.indexOfFirst { it.id == address.id }
+-            val updatedList = if (existingIndex >= 0) {
+-                current.savedAddresses.toMutableList().apply { set(existingIndex, address) }
+-            } else {
+-                current.savedAddresses + address
+-            }
+             val nextActiveId = when {
+                 setActive -> address.id
+                 current.activeAddressId != null -> current.activeAddressId
+                 else -> address.id
+             }
+-            current.copy(
+-                savedAddresses = updatedList,
+-                activeAddressId = nextActiveId
+-            )
++            current.withAddress(address).copy(activeAddressId = nextActiveId)
+         }
+     }
+ 
+@@ -97,17 +90,27 @@
+         }
+     }
+ 
+-    suspend fun updateReminderConfig(reminderConfig: ReminderConfig) {
++    suspend fun updateReminderConfig(addressId: String, reminderConfig: ReminderConfig) {
+         updateState { current ->
+-            current.copy(reminderConfig = reminderConfig)
++            current.withReminders(addressId, reminderConfig)
+         }
+     }
+ 
++    /** Every reminder due up to this moment has already been handled. Null before the first sync. */
++    suspend fun getReminderCheckpoint(): Instant? =
++        dataStore.data.first()[KEY_REMINDER_CHECKPOINT]?.let(Instant::ofEpochMilli)
++
++    suspend fun setReminderCheckpoint(instant: Instant) {
++        dataStore.edit { prefs -> prefs[KEY_REMINDER_CHECKPOINT] = instant.toEpochMilli() }
++    }
++
++    private fun decode(raw: String): UserPreferencesState? =
++        runCatching { json.decodeFromString<UserPreferencesState>(raw).withRemindersPerAddress() }
++            .getOrNull()
++
+     private suspend fun updateState(transform: (UserPreferencesState) -> UserPreferencesState) {
+         dataStore.edit { prefs ->
+-            val current = prefs[KEY_STATE_JSON]?.let { raw ->
+-                runCatching { json.decodeFromString<UserPreferencesState>(raw) }.getOrNull()
+-            } ?: UserPreferencesState()
++            val current = prefs[KEY_STATE_JSON]?.let(::decode) ?: UserPreferencesState()
+             val updated = transform(current)
+             prefs[KEY_STATE_JSON] = json.encodeToString(updated)
+         }
+@@ -115,5 +118,6 @@
+ 
+     companion object {
+         private val KEY_STATE_JSON = stringPreferencesKey("user_preferences_json")
++        private val KEY_REMINDER_CHECKPOINT = longPreferencesKey("reminder_checkpoint_ms")
+     }
+ }
+diff -ruN orig/app/src/main/java/at/gabl/calendar/data/model/GablModels.kt new/app/src/main/java/at/gabl/calendar/data/model/GablModels.kt
+--- orig/app/src/main/java/at/gabl/calendar/data/model/GablModels.kt	2026-12-27 11:31:57.194274258 +0100
++++ new/app/src/main/java/at/gabl/calendar/data/model/GablModels.kt	2026-12-27 11:52:43.158696619 +0100
+@@ -3,6 +3,7 @@
+ import kotlinx.serialization.SerialName
+ import kotlinx.serialization.Serializable
+ import kotlinx.serialization.json.JsonElement
++import java.time.DayOfWeek
+ 
+ @Serializable
+ data class GablDataset(
+@@ -156,7 +157,13 @@
+     val intervalNote: I18nText? = null,
+     val condition: I18nText? = null,
+     val description: I18nText? = null
+-)
++) {
++    /** The usual collection day, from two-letter codes such as "MO". Null if missing or unknown. */
++    val collectionDay: DayOfWeek?
++        get() = nominalWeekday?.let { code ->
++            DayOfWeek.entries.firstOrNull { it.name.startsWith(code, ignoreCase = true) && code.length >= 2 }
++        }
++}
+ 
+ @Serializable
+ data class ServiceOption(
+diff -ruN orig/app/src/main/java/at/gabl/calendar/data/model/UserModels.kt new/app/src/main/java/at/gabl/calendar/data/model/UserModels.kt
+--- orig/app/src/main/java/at/gabl/calendar/data/model/UserModels.kt	2026-12-27 11:31:57.194367560 +0100
++++ new/app/src/main/java/at/gabl/calendar/data/model/UserModels.kt	2026-12-27 12:39:10.662824712 +0100
+@@ -46,7 +46,9 @@
+ data class CategorySelection(
+     val enabled: Boolean = true,
+     val selectedServiceOptionId: String? = null,
+-    val selectedCandidateGroupId: String? = null
++    val selectedCandidateGroupId: String? = null,
++    /** The user could not say which route applies, so setup may finish without one. */
++    val isRouteUnknown: Boolean = false
+ )
+ 
+ @Serializable
+@@ -57,8 +59,13 @@
+     val addressId: String,
+     val addressLabel: String,
+     val locality: String,
+-    val categorySelections: Map<String, CategorySelection> = emptyMap()
++    val categorySelections: Map<String, CategorySelection> = emptyMap(),
++    /** Null until reminders are set up for this address. Read it through [reminders]. */
++    val reminderConfig: ReminderConfig? = null
+ ) {
++    val reminders: ReminderConfig
++        get() = reminderConfig ?: ReminderConfig()
++
+     fun displaySubtitle(regionFallback: String = "Bezirk Bruck an der Leitha"): String {
+         return when {
+             locality != municipalityName && locality != addressLabel ->
+@@ -103,6 +110,46 @@
+ 
+     val weeklyDayOfWeek: DayOfWeek
+         get() = DayOfWeek.of(weeklyDayOfWeekIso.coerceIn(1, 7))
++
++    val isPerPickupActive: Boolean
++        get() = enabled && perPickupEnabled
++
++    val isWeeklySummaryActive: Boolean
++        get() = enabled && weeklySummaryEnabled
++
++    /** Turns everything off but keeps the chosen days and times. */
++    fun disabled(): ReminderConfig =
++        copy(enabled = false, perPickupEnabled = false, weeklySummaryEnabled = false)
++
++    /** Same-day reminders are only useful before the bins have to be out. */
++    fun normalized(): ReminderConfig {
++        if (daysBefore > 0 || perPickupTime.isBefore(BINS_OUT_BY)) return this
++        return copy(
++            perPickupHour = SAME_DAY_DEFAULT_TIME.hour,
++            perPickupMinute = SAME_DAY_DEFAULT_TIME.minute
++        )
++    }
++
++    /** Changes the lead time, and swaps the default time when moving to or from "same day". */
++    fun withDaysBefore(days: Int): ReminderConfig {
++        val leavingSameDayDefault =
++            daysBefore == 0 && days > 0 && perPickupTime == SAME_DAY_DEFAULT_TIME
++        return if (leavingSameDayDefault) {
++            copy(
++                daysBefore = days,
++                perPickupHour = EVENING_DEFAULT_TIME.hour,
++                perPickupMinute = EVENING_DEFAULT_TIME.minute
++            )
++        } else {
++            copy(daysBefore = days).normalized()
++        }
++    }
++
++    companion object {
++        val BINS_OUT_BY: LocalTime = LocalTime.of(6, 0)
++        val SAME_DAY_DEFAULT_TIME: LocalTime = LocalTime.of(5, 30)
++        val EVENING_DEFAULT_TIME: LocalTime = LocalTime.of(18, 30)
++    }
+ }
+ 
+ @Serializable
+@@ -118,8 +165,36 @@
+     val activeAddressId: String? = null,
+     val language: AppLanguage = AppLanguage.SYSTEM,
+     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
++    /** Only read from older versions, where one setting applied to every address. */
+     val reminderConfig: ReminderConfig = ReminderConfig()
+ ) {
+     val activeAddress: SavedAddressConfig?
+         get() = savedAddresses.firstOrNull { it.id == activeAddressId } ?: savedAddresses.firstOrNull()
++
++    /** Copies the old shared reminder setting to every address that has none of its own. */
++    fun withRemindersPerAddress(): UserPreferencesState {
++        if (reminderConfig == ReminderConfig()) return this
++        return copy(
++            savedAddresses = savedAddresses.map {
++                it.copy(reminderConfig = it.reminderConfig ?: reminderConfig)
++            },
++            reminderConfig = ReminderConfig()
++        )
++    }
++
++    /** Adds or replaces an address. Changing its waste types must not drop its reminders. */
++    fun withAddress(address: SavedAddressConfig): UserPreferencesState {
++        val existing = savedAddresses.firstOrNull { it.id == address.id }
++            ?: return copy(savedAddresses = savedAddresses + address)
++        val updated = address.copy(
++            reminderConfig = address.reminderConfig ?: existing.reminderConfig
++        )
++        return copy(savedAddresses = savedAddresses.map { if (it.id == address.id) updated else it })
++    }
++
++    fun withReminders(addressId: String, config: ReminderConfig): UserPreferencesState = copy(
++        savedAddresses = savedAddresses.map {
++            if (it.id == addressId) it.copy(reminderConfig = config) else it
++        }
++    )
+ }
+diff -ruN orig/app/src/main/java/at/gabl/calendar/domain/CurrentDate.kt new/app/src/main/java/at/gabl/calendar/domain/CurrentDate.kt
+--- orig/app/src/main/java/at/gabl/calendar/domain/CurrentDate.kt	1970-01-01 01:00:00.000000000 +0100
++++ new/app/src/main/java/at/gabl/calendar/domain/CurrentDate.kt	2026-12-27 11:31:57.296639110 +0100
+@@ -0,0 +1,21 @@
++package at.gabl.calendar.domain
++
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.flow.Flow
++import kotlinx.coroutines.flow.distinctUntilChanged
++import kotlinx.coroutines.flow.flow
++import java.time.LocalDate
++
++/**
++ * Emits the current date, then again whenever it changes. Polls instead of sleeping until midnight,
++ * so a manual clock change is picked up as well.
++ */
++fun currentDateFlow(
++    pollIntervalMillis: Long = 60_000L,
++    currentDate: () -> LocalDate
++): Flow<LocalDate> = flow {
++    while (true) {
++        emit(currentDate())
++        delay(pollIntervalMillis)
++    }
++}.distinctUntilChanged()
+diff -ruN orig/app/src/main/java/at/gabl/calendar/domain/ScheduleResolver.kt new/app/src/main/java/at/gabl/calendar/domain/ScheduleResolver.kt
+--- orig/app/src/main/java/at/gabl/calendar/domain/ScheduleResolver.kt	2026-12-27 11:31:57.194800776 +0100
++++ new/app/src/main/java/at/gabl/calendar/domain/ScheduleResolver.kt	2026-12-27 11:52:43.158830467 +0100
+@@ -6,6 +6,7 @@
+ import at.gabl.calendar.data.model.GablCalendar
+ import at.gabl.calendar.data.model.I18nText
+ import at.gabl.calendar.data.model.SavedAddressConfig
++import at.gabl.calendar.data.model.ServiceOption
+ import java.time.LocalDate
+ import java.time.YearMonth
+ 
+@@ -33,7 +34,9 @@
+     val occurrencesByDate: Map<LocalDate, List<PickupOccurrence>>,
+     val activeCategories: List<ResolvedCategoryLegend>,
+     val minYearMonth: YearMonth,
+-    val maxYearMonth: YearMonth
++    val maxYearMonth: YearMonth,
++    /** Enabled categories left out of the schedule because the user has not picked a route yet. */
++    val categoriesMissingRoute: List<ResolvedCategoryLegend> = emptyList()
+ ) {
+     fun pickupsForMonth(yearMonth: YearMonth): Map<LocalDate, List<PickupOccurrence>> {
+         return occurrencesByDate.filterKeys { YearMonth.from(it) == yearMonth }
+@@ -103,8 +106,8 @@
+                 val defaultOption = category.serviceOptions.firstOrNull { it.isDefault }
+                     ?: category.serviceOptions.firstOrNull { it.group != null }
+                 val candidateFallback = if (address.groups[category.id] == null) {
+-                    address.candidates[category.id]?.firstOrNull()
+-                        ?: category.groups.firstOrNull { it.isDefault == true }?.id
++                    // Null when the route is ambiguous: the user has to choose it
++                    unambiguousRoute(category, address)
+                 } else {
+                     null
+                 }
+@@ -147,6 +150,7 @@
+         val sortedCalendars = calendarsForMunicipality.sortedBy { it.year }
+         val allOccurrences = mutableListOf<PickupOccurrence>()
+         val activeLegendMap = LinkedHashMap<String, ResolvedCategoryLegend>()
++        val missingRouteMap = LinkedHashMap<String, ResolvedCategoryLegend>()
+ 
+         for (calendar in sortedCalendars) {
+             val address = calendar.addresses.firstOrNull { it.id == config.addressId }
+@@ -161,17 +165,19 @@
+                 val isEnabled = selection?.enabled ?: (category.type == "pickup")
+                 if (!isEnabled) continue
+ 
++                val legend = ResolvedCategoryLegend(
++                    id = category.id,
++                    name = category.name,
++                    colorHex = category.color ?: defaultCategoryColor(category.id),
++                    type = category.type
++                )
++                if (isRouteMissing(category, address, selection)) {
++                    missingRouteMap.putIfAbsent(category.id, legend)
++                }
++
+                 val resolvedGroupIds = resolveCategoryGroups(category, address, selection)
+                 if (resolvedGroupIds.isNotEmpty()) {
+-                    activeLegendMap.putIfAbsent(
+-                        category.id,
+-                        ResolvedCategoryLegend(
+-                            id = category.id,
+-                            name = category.name,
+-                            colorHex = category.color ?: defaultCategoryColor(category.id),
+-                            type = category.type
+-                        )
+-                    )
++                    activeLegendMap.putIfAbsent(category.id, legend)
+                     for (gid in resolvedGroupIds) {
+                         val groupLabel = category.groups.firstOrNull { it.id == gid }?.label ?: gid
+                         activeGroupLookup[gid] = category to groupLabel
+@@ -221,10 +227,53 @@
+             occurrencesByDate = byDate,
+             activeCategories = activeLegendMap.values.sortedBy { categorySortRank(it.id) },
+             minYearMonth = YearMonth.of(minYear, 1),
+-            maxYearMonth = YearMonth.of(maxYear, 12)
++            maxYearMonth = YearMonth.of(maxYear, 12),
++            categoriesMissingRoute = missingRouteMap.values.toList()
+         )
+     }
+ 
++    /** Routes the user can pick from when the dataset does not assign one to the address. */
++    fun routeCandidates(category: Category, address: AddressEntry?): List<String> {
++        return address?.candidates?.get(category.id)?.takeIf { it.isNotEmpty() }
++            ?: category.groups.filter { it.assignment != "container" }.map { it.id }
++    }
++
++    /** True when this category follows the address's route, but that route is still unknown. */
++    fun isRouteMissing(
++        category: Category,
++        address: AddressEntry?,
++        selection: CategorySelection?
++    ): Boolean {
++        return category.selection == "exactlyOne" &&
++            chosenServiceOption(category, selection)?.group == "@address" &&
++            resolveCategoryGroups(category, address, selection).isEmpty()
++    }
++
++    /** True while the user still has to pick a route, or say that they do not know it. */
++    fun needsRouteAnswer(
++        category: Category,
++        address: AddressEntry?,
++        selection: CategorySelection?
++    ): Boolean {
++        return selection?.isRouteUnknown != true && isRouteMissing(category, address, selection)
++    }
++
++    private fun unambiguousRoute(category: Category, address: AddressEntry?): String? {
++        routeCandidates(category, address).singleOrNull()?.let { return it }
++        val hasCandidates = !address?.candidates?.get(category.id).isNullOrEmpty()
++        return if (hasCandidates) null else category.groups.firstOrNull { it.isDefault == true }?.id
++    }
++
++    private fun chosenServiceOption(
++        category: Category,
++        selection: CategorySelection?
++    ): ServiceOption? {
++        return selection?.selectedServiceOptionId?.let { optId ->
++            category.serviceOptions.firstOrNull { it.id == optId }
++        } ?: category.serviceOptions.firstOrNull { it.isDefault }
++            ?: category.serviceOptions.firstOrNull { it.group != null }
++    }
++
+     internal fun resolveCategoryGroups(
+         category: Category,
+         address: AddressEntry?,
+@@ -235,12 +284,7 @@
+         }
+ 
+         // selection == "exactlyOne"
+-        val chosenOption = selection?.selectedServiceOptionId?.let { optId ->
+-            category.serviceOptions.firstOrNull { it.id == optId }
+-        } ?: category.serviceOptions.firstOrNull { it.isDefault }
+-            ?: category.serviceOptions.firstOrNull { it.group != null }
+-
+-        val optionGroup = chosenOption?.group ?: return emptyList()
++        val optionGroup = chosenServiceOption(category, selection)?.group ?: return emptyList()
+ 
+         if (optionGroup != "@address") {
+             // Verify group exists in this year's calendar
+@@ -251,7 +295,8 @@
+             }
+         }
+ 
+-        // "@address": look up from address.groups, or fall back to selected candidate / default group
++        // "@address": look up from address.groups, or use the route the user selected.
++        // Never guess between several routes: a wrong route means a missed pickup.
+         val addressAssigned = address?.groups?.get(category.id)
+         if (!addressAssigned.isNullOrBlank()) {
+             return listOf(addressAssigned)
+@@ -259,9 +304,7 @@
+ 
+         val candidate = selection?.selectedCandidateGroupId
+             ?.takeIf { cand -> category.groups.any { it.id == cand } }
+-            ?: address?.candidates?.get(category.id)?.firstOrNull()
+-            ?: category.groups.firstOrNull { it.isDefault == true }?.id
+-            ?: category.groups.firstOrNull()?.id
++            ?: unambiguousRoute(category, address)
+ 
+         return listOfNotNull(candidate)
+     }
+diff -ruN orig/app/src/main/java/at/gabl/calendar/notifications/BootAndTimeReceiver.kt new/app/src/main/java/at/gabl/calendar/notifications/BootAndTimeReceiver.kt
+--- orig/app/src/main/java/at/gabl/calendar/notifications/BootAndTimeReceiver.kt	2026-12-27 11:31:57.195143462 +0100
++++ new/app/src/main/java/at/gabl/calendar/notifications/BootAndTimeReceiver.kt	2026-12-27 11:31:57.297566564 +0100
+@@ -1,5 +1,6 @@
+ package at.gabl.calendar.notifications
+ 
++import android.app.AlarmManager
+ import android.content.BroadcastReceiver
+ import android.content.Context
+ import android.content.Intent
+@@ -17,7 +18,8 @@
+             action != Intent.ACTION_BOOT_COMPLETED &&
+             action != Intent.ACTION_MY_PACKAGE_REPLACED &&
+             action != Intent.ACTION_TIME_CHANGED &&
+-            action != Intent.ACTION_TIMEZONE_CHANGED
++            action != Intent.ACTION_TIMEZONE_CHANGED &&
++            action != AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
+         ) {
+             return
+         }
+diff -ruN orig/app/src/main/java/at/gabl/calendar/notifications/NotificationHelper.kt new/app/src/main/java/at/gabl/calendar/notifications/NotificationHelper.kt
+--- orig/app/src/main/java/at/gabl/calendar/notifications/NotificationHelper.kt	2026-12-27 11:31:57.195061900 +0100
++++ new/app/src/main/java/at/gabl/calendar/notifications/NotificationHelper.kt	2026-12-27 12:39:10.666159574 +0100
+@@ -16,6 +16,8 @@
+ import at.gabl.calendar.MainActivity
+ import at.gabl.calendar.R
+ import at.gabl.calendar.data.model.AppLanguage
++import java.time.LocalDate
++import java.time.format.DateTimeFormatter
+ 
+ object NotificationHelper {
+ 
+@@ -68,11 +70,15 @@
+     fun showPerPickupNotification(
+         context: Context,
+         language: AppLanguage,
+-        formattedDate: String,
+-        body: String
++        pickupDate: LocalDate,
++        body: String,
++        tag: String
+     ) {
+         if (!hasNotificationPermission(context)) return
+         val locCtx = localizedContext(context, language)
++        val formattedDate = pickupDate.format(
++            DateTimeFormatter.ofPattern("EEE, d. MMM", language.toLocale())
++        )
+         val title = locCtx.getString(R.string.notif_pickup_title, formattedDate)
+ 
+         postNotification(
+@@ -80,14 +86,16 @@
+             channelId = CHANNEL_PICKUP,
+             notificationId = NOTIF_ID_PICKUP,
+             title = title,
+-            body = body
++            body = body,
++            tag = tag
+         )
+     }
+ 
+     fun showWeeklySummaryNotification(
+         context: Context,
+         language: AppLanguage,
+-        body: String
++        body: String,
++        tag: String
+     ) {
+         if (!hasNotificationPermission(context)) return
+         val locCtx = localizedContext(context, language)
+@@ -98,7 +106,8 @@
+             channelId = CHANNEL_WEEKLY,
+             notificationId = NOTIF_ID_WEEKLY,
+             title = title,
+-            body = body
++            body = body,
++            tag = tag
+         )
+     }
+ 
+@@ -107,7 +116,8 @@
+         channelId: String,
+         notificationId: Int,
+         title: String,
+-        body: String
++        body: String,
++        tag: String
+     ) {
+         val openIntent = Intent(context, MainActivity::class.java).apply {
+             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+@@ -130,7 +140,7 @@
+             .build()
+ 
+         runCatching {
+-            NotificationManagerCompat.from(context).notify(notificationId, notification)
++            NotificationManagerCompat.from(context).notify(tag, notificationId, notification)
+         }
+     }
+ }
+diff -ruN orig/app/src/main/java/at/gabl/calendar/notifications/ReminderCalculator.kt new/app/src/main/java/at/gabl/calendar/notifications/ReminderCalculator.kt
+--- orig/app/src/main/java/at/gabl/calendar/notifications/ReminderCalculator.kt	2026-12-27 11:31:57.194928702 +0100
++++ new/app/src/main/java/at/gabl/calendar/notifications/ReminderCalculator.kt	2026-12-27 12:39:10.665654468 +0100
+@@ -39,69 +39,124 @@
+ object ReminderCalculator {
+ 
+     val VIENNA_ZONE: ZoneId = ZoneId.of("Europe/Vienna")
++    private const val LATE_REMINDER_GRACE_HOURS = 2L
+ 
+     /**
+-     * Finds the soonest upcoming per-pickup notification trigger strictly after [now].
+-     * Groups all saved addresses and waste categories that share that pickup date.
++     * Finds the soonest upcoming per-pickup notification trigger strictly after [now], using each
++     * address's own settings. Addresses reminded at the same time about the same day are grouped.
+      */
+     fun computeNextPerPickupTrigger(
+         now: ZonedDateTime,
+-        config: ReminderConfig,
+         schedules: List<AddressSchedulePair>
+     ): ScheduledPerPickupTrigger? {
+-        if (!config.enabled || !config.perPickupEnabled || schedules.isEmpty()) {
+-            return null
+-        }
+-
+-        val nowVienna = now.withZoneSameInstant(VIENNA_ZONE)
+-        val offsetDays = config.daysBefore.coerceIn(0, 7).toLong()
+-        val fireTime = config.perPickupTime
++        return perPickupTriggers(schedules) { it.isAfter(now) }.firstOrNull()
++    }
+ 
+-        // Find the earliest pickupDate whose triggerAt > nowVienna
+-        var earliestPickupDate: LocalDate? = null
+-        var earliestTrigger: ZonedDateTime? = null
+-
+-        for (pair in schedules) {
+-            for (pickupDate in pair.schedule.occurrencesByDate.keys) {
+-                // Only remind for actual pickup bins or enabled categories
+-                if (pair.schedule.pickupsOnDate(pickupDate).isEmpty()) continue
+-                val triggerDate = pickupDate.minusDays(offsetDays)
+-                val triggerZdt = triggerDate.atTime(fireTime).atZone(VIENNA_ZONE)
+-                if (triggerZdt.isAfter(nowVienna)) {
+-                    if (earliestTrigger == null || triggerZdt.isBefore(earliestTrigger)) {
+-                        earliestTrigger = triggerZdt
+-                        earliestPickupDate = pickupDate
++    /** All per-pickup triggers whose time passes [timeFilter], soonest first. */
++    private fun perPickupTriggers(
++        schedules: List<AddressSchedulePair>,
++        timeFilter: (ZonedDateTime) -> Boolean
++    ): List<ScheduledPerPickupTrigger> {
++        return schedules
++            .filter { it.address.reminders.isPerPickupActive }
++            .flatMap { pair ->
++                pair.schedule.occurrencesByDate
++                    .filterValues { it.isNotEmpty() }
++                    .map { (date, items) ->
++                        val triggerAt = perPickupTriggerTime(date, pair.address.reminders)
++                        Triple(triggerAt, date, pair.address to items)
+                     }
+-                }
+             }
+-        }
+-
+-        val targetDate = earliestPickupDate ?: return null
+-        val targetTrigger = earliestTrigger ?: return null
++            .filter { (triggerAt, _, _) -> timeFilter(triggerAt) }
++            .groupBy({ (triggerAt, date, _) -> triggerAt to date }, { it.third })
++            .map { (key, items) -> ScheduledPerPickupTrigger(key.first, key.second, items) }
++            .sortedWith(compareBy({ it.triggerAt }, { it.pickupDate }))
++    }
+ 
+-        val itemsByAddress = schedules.mapNotNull { pair ->
+-            val items = pair.schedule.pickupsOnDate(targetDate)
+-            if (items.isNotEmpty()) pair.address to items else null
+-        }
++    private fun perPickupTriggerTime(pickupDate: LocalDate, config: ReminderConfig): ZonedDateTime {
++        val offsetDays = config.daysBefore.coerceIn(0, 7).toLong()
++        return pickupDate.minusDays(offsetDays)
++            .atTime(config.normalized().perPickupTime)
++            .atZone(VIENNA_ZONE)
++    }
+ 
+-        return ScheduledPerPickupTrigger(
+-            triggerAt = targetTrigger,
+-            pickupDate = targetDate,
+-            itemsByAddress = itemsByAddress
+-        )
++    /**
++     * Finds per-pickup reminders that fell due after [after] and up to [now], including ones whose
++     * alarm was late or never fired. Reminders for pickups that are already over are dropped.
++     */
++    fun findDuePerPickupTriggers(
++        after: ZonedDateTime,
++        now: ZonedDateTime,
++        schedules: List<AddressSchedulePair>
++    ): List<ScheduledPerPickupTrigger> {
++        return perPickupTriggers(schedules) { it.isAfter(after) && !it.isAfter(now) }
++            .filter { trigger ->
++                trigger.itemsByAddress.any { (_, items) -> items.any { isStillRelevant(it, now) } }
++            }
+     }
+ 
+     /**
+-     * Collects all pickups for [pickupDate] across all saved addresses (used when the per-pickup alarm fires).
++     * Builds the weekly summaries that fell due after [after] and up to [now]. Addresses that share
++     * the same summary time are combined. Each summary starts on the day after it was due, so the
++     * next one takes over without a gap.
+      */
+-    fun collectPickupsForDate(
+-        pickupDate: LocalDate,
++    fun findDueWeeklySummaries(
++        after: ZonedDateTime,
++        now: ZonedDateTime,
+         schedules: List<AddressSchedulePair>
+-    ): List<Pair<SavedAddressConfig, List<PickupOccurrence>>> {
+-        return schedules.mapNotNull { pair ->
+-            val items = pair.schedule.pickupsOnDate(pickupDate)
+-            if (items.isNotEmpty()) pair.address to items else null
++    ): List<WeeklySummaryPayload> {
++        return schedules
++            .mapNotNull { pair ->
++                findDueWeeklyTrigger(after, now, pair.address.reminders)?.let { it to pair }
++            }
++            .groupBy({ it.first }, { it.second })
++            .toSortedMap()
++            .map { (dueAt, pairs) ->
++                buildWeeklySummaryPayload(dueAt.toLocalDate().plusDays(1), pairs, now)
++            }
++            .filter { it.entries.isNotEmpty() }
++    }
++
++    /** The soonest weekly summary strictly after [now] across all addresses. */
++    fun computeNextWeeklyTrigger(
++        now: ZonedDateTime,
++        schedules: List<AddressSchedulePair>
++    ): ZonedDateTime? {
++        return schedules
++            .mapNotNull { computeNextWeeklyTriggerTime(now, it.address.reminders) }
++            .minOrNull()
++    }
++
++    /**
++     * Finds the latest weekly summary that fell due after [after] and up to [now], if any.
++     */
++    fun findDueWeeklyTrigger(
++        after: ZonedDateTime,
++        now: ZonedDateTime,
++        config: ReminderConfig
++    ): ZonedDateTime? {
++        if (!config.isWeeklySummaryActive) return null
++
++        val nowVienna = now.withZoneSameInstant(VIENNA_ZONE)
++        val latestDate = nowVienna.toLocalDate()
++            .with(TemporalAdjusters.previousOrSame(config.weeklyDayOfWeek))
++        val candidate = latestDate.atTime(config.weeklyTime).atZone(VIENNA_ZONE)
++        val latest = if (candidate.isAfter(nowVienna)) {
++            latestDate.minusWeeks(1).atTime(config.weeklyTime).atZone(VIENNA_ZONE)
++        } else {
++            candidate
+         }
++        return latest.takeIf { it.isAfter(after) }
++    }
++
++    /** A late reminder is still worth showing until shortly after the bins had to be out. */
++    private fun isStillRelevant(occurrence: PickupOccurrence, now: ZonedDateTime): Boolean {
++        val readyBy = runCatching { LocalTime.parse(occurrence.readyByTime) }
++            .getOrDefault(ReminderConfig.BINS_OUT_BY)
++        return occurrence.date.atTime(readyBy)
++            .atZone(VIENNA_ZONE)
++            .plusHours(LATE_REMINDER_GRACE_HOURS)
++            .isAfter(now)
+     }
+ 
+     /**
+@@ -111,7 +166,7 @@
+         now: ZonedDateTime,
+         config: ReminderConfig
+     ): ZonedDateTime? {
+-        if (!config.enabled || !config.weeklySummaryEnabled) {
++        if (!config.isWeeklySummaryActive) {
+             return null
+         }
+         return nextDayOfWeekAndTime(
+@@ -143,11 +198,13 @@
+ 
+     /**
+      * Collects all pickups scheduled in the 7-day window starting on [windowStart] (inclusive)
+-     * through [windowStart + 6 days].
++     * through [windowStart + 6 days]. If [now] is given, pickups that are already over are left out,
++     * which matters when a summary is delivered late.
+      */
+     fun buildWeeklySummaryPayload(
+         windowStart: LocalDate,
+-        schedules: List<AddressSchedulePair>
++        schedules: List<AddressSchedulePair>,
++        now: ZonedDateTime? = null
+     ): WeeklySummaryPayload {
+         val windowEnd = windowStart.plusDays(6)
+         val lines = mutableListOf<WeeklySummaryLine>()
+@@ -156,6 +213,7 @@
+         while (!cursor.isAfter(windowEnd)) {
+             for (pair in schedules) {
+                 val items = pair.schedule.pickupsOnDate(cursor)
++                    .filter { now == null || isStillRelevant(it, now) }
+                 if (items.isNotEmpty()) {
+                     lines.add(
+                         WeeklySummaryLine(
+@@ -178,12 +236,14 @@
+ 
+     fun formatPerPickupBody(
+         itemsByAddress: List<Pair<SavedAddressConfig, List<PickupOccurrence>>>,
+-        languageCode: String
++        languageCode: String,
++        totalAddressCount: Int
+     ): String {
+-        val multiAddress = itemsByAddress.size > 1
++        // With several saved addresses, always say which one is meant
++        val showAddress = totalAddressCount > 1
+         return itemsByAddress.joinToString("\n") { (address, items) ->
+             val categories = items.joinToString(", ") { it.categoryName.resolve(languageCode) }
+-            if (multiAddress) {
++            if (showAddress) {
+                 "${address.addressLabel}: $categories"
+             } else {
+                 categories
+diff -ruN orig/app/src/main/java/at/gabl/calendar/notifications/ReminderReceiver.kt new/app/src/main/java/at/gabl/calendar/notifications/ReminderReceiver.kt
+--- orig/app/src/main/java/at/gabl/calendar/notifications/ReminderReceiver.kt	2026-12-27 11:31:57.195201775 +0100
++++ new/app/src/main/java/at/gabl/calendar/notifications/ReminderReceiver.kt	2026-12-27 11:31:57.297486720 +0100
+@@ -8,10 +8,8 @@
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.SupervisorJob
+ import kotlinx.coroutines.launch
+-import java.time.LocalDate
+-import java.time.ZonedDateTime
+-import java.time.format.DateTimeFormatter
+ 
++/** Woken by the reminder alarms. [ReminderScheduler.syncReminders] works out what is due. */
+ class ReminderReceiver : BroadcastReceiver() {
+ 
+     override fun onReceive(context: Context, intent: Intent?) {
+@@ -21,67 +19,10 @@
+ 
+         scope.launch {
+             try {
+-                val state = app.preferencesStore.getSnapshot()
+-                if (state.reminderConfig.enabled && state.savedAddresses.isNotEmpty()) {
+-                    val langCode = state.language.resolveLanguageCode()
+-                    val locale = state.language.toLocale()
+-                    val schedules = state.savedAddresses.map { addr ->
+-                        AddressSchedulePair(
+-                            address = addr,
+-                            schedule = app.repository.resolveSchedule(addr)
+-                        )
+-                    }
+-
+-                    when (intent?.action) {
+-                        ReminderScheduler.ACTION_PER_PICKUP -> {
+-                            val rawDate = intent.getStringExtra(ReminderScheduler.EXTRA_PICKUP_DATE)
+-                            val pickupDate = rawDate?.let {
+-                                runCatching { LocalDate.parse(it) }.getOrNull()
+-                            }
+-                            if (pickupDate != null) {
+-                                val itemsByAddr = ReminderCalculator.collectPickupsForDate(pickupDate, schedules)
+-                                if (itemsByAddr.isNotEmpty()) {
+-                                    val formattedDate = pickupDate.format(
+-                                        DateTimeFormatter.ofPattern("EEE, d. MMM", locale)
+-                                    )
+-                                    val body = ReminderCalculator.formatPerPickupBody(itemsByAddr, langCode)
+-                                    NotificationHelper.showPerPickupNotification(
+-                                        context = app,
+-                                        language = state.language,
+-                                        formattedDate = formattedDate,
+-                                        body = body
+-                                    )
+-                                }
+-                            }
+-                        }
+-
+-                        ReminderScheduler.ACTION_WEEKLY_SUMMARY -> {
+-                            val todayVienna = LocalDate.now(ReminderCalculator.VIENNA_ZONE)
+-                            val payload = ReminderCalculator.buildWeeklySummaryPayload(
+-                                windowStart = todayVienna,
+-                                schedules = schedules
+-                            )
+-                            if (payload.entries.isNotEmpty()) {
+-                                val body = ReminderCalculator.formatWeeklyBody(
+-                                    payload = payload,
+-                                    languageCode = langCode,
+-                                    totalAddressCount = state.savedAddresses.size
+-                                )
+-                                NotificationHelper.showWeeklySummaryNotification(
+-                                    context = app,
+-                                    language = state.language,
+-                                    body = body
+-                                )
+-                            }
+-                        }
+-                    }
+-                }
+-
+                 ReminderScheduler.syncReminders(
+                     context = app,
+                     repository = app.repository,
+-                    preferencesStore = app.preferencesStore,
+-                    now = ZonedDateTime.now(ReminderCalculator.VIENNA_ZONE).plusSeconds(2)
++                    preferencesStore = app.preferencesStore
+                 )
+             } finally {
+                 pendingResult.finish()
+diff -ruN orig/app/src/main/java/at/gabl/calendar/notifications/ReminderScheduler.kt new/app/src/main/java/at/gabl/calendar/notifications/ReminderScheduler.kt
+--- orig/app/src/main/java/at/gabl/calendar/notifications/ReminderScheduler.kt	2026-12-27 11:31:57.195258080 +0100
++++ new/app/src/main/java/at/gabl/calendar/notifications/ReminderScheduler.kt	2026-12-27 12:39:10.665935765 +0100
+@@ -8,17 +8,22 @@
+ import androidx.core.app.NotificationManagerCompat
+ import at.gabl.calendar.data.GablRepository
+ import at.gabl.calendar.data.UserPreferencesStore
++import at.gabl.calendar.data.model.UserPreferencesState
++import kotlinx.coroutines.sync.Mutex
++import kotlinx.coroutines.sync.withLock
++import java.time.LocalDate
+ import java.time.ZonedDateTime
+ 
+ object ReminderScheduler {
+ 
+     const val ACTION_PER_PICKUP = "at.gabl.calendar.ACTION_PER_PICKUP_REMINDER"
+     const val ACTION_WEEKLY_SUMMARY = "at.gabl.calendar.ACTION_WEEKLY_SUMMARY_REMINDER"
+-    const val EXTRA_PICKUP_DATE = "extra_pickup_date"
+ 
+     private const val REQ_PER_PICKUP = 1001
+     private const val REQ_WEEKLY_SUMMARY = 1002
+ 
++    private val syncMutex = Mutex()
++
+     /**
+      * Cancels all scheduled reminder alarms in AlarmManager and clears any active notifications
+      * posted by the app from the device notification tray.
+@@ -33,84 +38,149 @@
+         }
+     }
+ 
++    /**
++     * Shows every reminder that has fallen due since the last sync, then sets the next alarms.
++     * Alarms only trigger this function, so a late, cancelled or missed alarm (phone off, force stop,
++     * restored backup) is caught up by whichever sync runs next.
++     */
+     suspend fun syncReminders(
+         context: Context,
+         repository: GablRepository,
++        preferencesStore: UserPreferencesStore
++    ) = syncMutex.withLock {
++        val now = ZonedDateTime.now(ReminderCalculator.VIENNA_ZONE)
++        val state = preferencesStore.getSnapshot()
++        val schedules = resolveSchedules(state, repository)
++        deliverDueReminders(context.applicationContext, preferencesStore, state, schedules, now)
++        preferencesStore.setReminderCheckpoint(now.toInstant())
++        scheduleNextAlarms(context.applicationContext, schedules, now)
++    }
++
++    /**
++     * Runs a settings or address [change]. Reminders due under the old settings are shown first, and
++     * the new settings only apply from now on, so a change never triggers reminders for the past.
++     */
++    suspend fun applyChange(
++        context: Context,
++        repository: GablRepository,
+         preferencesStore: UserPreferencesStore,
+-        now: ZonedDateTime = ZonedDateTime.now(ReminderCalculator.VIENNA_ZONE)
+-    ) {
++        change: suspend () -> Unit
++    ) = syncMutex.withLock {
+         val appContext = context.applicationContext
+-        val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+-        val state = preferencesStore.getSnapshot()
+-        val config = state.reminderConfig
++        val before = preferencesStore.getSnapshot()
++        deliverDueReminders(
++            context = appContext,
++            preferencesStore = preferencesStore,
++            state = before,
++            schedules = resolveSchedules(before, repository),
++            now = ZonedDateTime.now(ReminderCalculator.VIENNA_ZONE)
++        )
++
++        change()
++
++        val now = ZonedDateTime.now(ReminderCalculator.VIENNA_ZONE)
++        val after = preferencesStore.getSnapshot()
++        preferencesStore.setReminderCheckpoint(now.toInstant())
++        scheduleNextAlarms(appContext, resolveSchedules(after, repository), now)
++    }
+ 
+-        cancelAlarm(appContext, alarmManager, ACTION_PER_PICKUP, REQ_PER_PICKUP)
+-        cancelAlarm(appContext, alarmManager, ACTION_WEEKLY_SUMMARY, REQ_WEEKLY_SUMMARY)
++    fun canScheduleExactAlarms(context: Context): Boolean {
++        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
++        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
++        return alarmManager.canScheduleExactAlarms()
++    }
+ 
+-        if (!config.enabled || state.savedAddresses.isEmpty()) {
+-            return
++    private suspend fun resolveSchedules(
++        state: UserPreferencesState,
++        repository: GablRepository
++    ): List<AddressSchedulePair> {
++        return state.savedAddresses.filter { it.reminders.enabled }.map { addr ->
++            AddressSchedulePair(address = addr, schedule = repository.resolveSchedule(addr))
+         }
++    }
+ 
+-        val schedules = state.savedAddresses.map { addr ->
+-            AddressSchedulePair(
+-                address = addr,
+-                schedule = repository.resolveSchedule(addr)
++    private suspend fun deliverDueReminders(
++        context: Context,
++        preferencesStore: UserPreferencesStore,
++        state: UserPreferencesState,
++        schedules: List<AddressSchedulePair>,
++        now: ZonedDateTime
++    ) {
++        if (schedules.isEmpty()) return
++        val checkpoint = preferencesStore.getReminderCheckpoint()
++            ?.atZone(ReminderCalculator.VIENNA_ZONE) ?: return
++        val languageCode = state.language.resolveLanguageCode()
++        val addressCount = state.savedAddresses.size
++
++        for (due in ReminderCalculator.findDuePerPickupTriggers(checkpoint, now, schedules)) {
++            val addressIds = due.itemsByAddress.map { (address, _) -> address.id }
++            NotificationHelper.showPerPickupNotification(
++                context = context,
++                language = state.language,
++                pickupDate = due.pickupDate,
++                body = ReminderCalculator.formatPerPickupBody(due.itemsByAddress, languageCode, addressCount),
++                tag = notificationTag(due.pickupDate, addressIds)
+             )
+         }
+ 
+-        if (config.perPickupEnabled) {
+-            val nextPickupTrigger = ReminderCalculator.computeNextPerPickupTrigger(
+-                now = now,
+-                config = config,
+-                schedules = schedules
+-            )
+-            if (nextPickupTrigger != null) {
+-                val intent = Intent(appContext, ReminderReceiver::class.java).apply {
+-                    action = ACTION_PER_PICKUP
+-                    putExtra(EXTRA_PICKUP_DATE, nextPickupTrigger.pickupDate.toString())
+-                }
+-                val pendingIntent = PendingIntent.getBroadcast(
+-                    appContext,
+-                    REQ_PER_PICKUP,
+-                    intent,
+-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+-                )
+-                scheduleAt(alarmManager, nextPickupTrigger.triggerAt.toInstant().toEpochMilli(), pendingIntent)
+-            }
+-        }
+-
+-        if (config.weeklySummaryEnabled) {
+-            val nextWeeklyTime = ReminderCalculator.computeNextWeeklyTriggerTime(
+-                now = now,
+-                config = config
++        for (summary in ReminderCalculator.findDueWeeklySummaries(checkpoint, now, schedules)) {
++            NotificationHelper.showWeeklySummaryNotification(
++                context = context,
++                language = state.language,
++                body = ReminderCalculator.formatWeeklyBody(summary, languageCode, addressCount),
++                tag = notificationTag(summary.windowStart, summary.entries.map { it.address.id })
+             )
+-            if (nextWeeklyTime != null) {
+-                val intent = Intent(appContext, ReminderReceiver::class.java).apply {
+-                    action = ACTION_WEEKLY_SUMMARY
+-                }
+-                val pendingIntent = PendingIntent.getBroadcast(
+-                    appContext,
+-                    REQ_WEEKLY_SUMMARY,
+-                    intent,
+-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+-                )
+-                scheduleAt(alarmManager, nextWeeklyTime.toInstant().toEpochMilli(), pendingIntent)
+-            }
+         }
+     }
+ 
++    /** Different days or addresses get their own notification instead of replacing each other. */
++    private fun notificationTag(date: LocalDate, addressIds: List<String>): String =
++        (listOf(date.toString()) + addressIds.distinct().sorted()).joinToString("|")
++
++    private fun scheduleNextAlarms(
++        context: Context,
++        schedules: List<AddressSchedulePair>,
++        now: ZonedDateTime
++    ) {
++        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
++        cancelAlarm(context, alarmManager, ACTION_PER_PICKUP, REQ_PER_PICKUP)
++        cancelAlarm(context, alarmManager, ACTION_WEEKLY_SUMMARY, REQ_WEEKLY_SUMMARY)
++        if (schedules.isEmpty()) return
++
++        ReminderCalculator.computeNextPerPickupTrigger(now, schedules)?.let { next ->
++            setAlarm(context, alarmManager, ACTION_PER_PICKUP, REQ_PER_PICKUP, next.triggerAt)
++        }
++        ReminderCalculator.computeNextWeeklyTrigger(now, schedules)?.let { next ->
++            setAlarm(context, alarmManager, ACTION_WEEKLY_SUMMARY, REQ_WEEKLY_SUMMARY, next)
++        }
++    }
++
++    private fun setAlarm(
++        context: Context,
++        alarmManager: AlarmManager,
++        action: String,
++        requestCode: Int,
++        triggerAt: ZonedDateTime
++    ) {
++        val intent = Intent(context, ReminderReceiver::class.java).apply {
++            this.action = action
++        }
++        val pendingIntent = PendingIntent.getBroadcast(
++            context,
++            requestCode,
++            intent,
++            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
++        )
++        scheduleAt(context, alarmManager, triggerAt.toInstant().toEpochMilli(), pendingIntent)
++    }
++
+     private fun scheduleAt(
++        context: Context,
+         alarmManager: AlarmManager,
+         triggerAtMillis: Long,
+         pendingIntent: PendingIntent
+     ) {
+-        val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+-            alarmManager.canScheduleExactAlarms()
+-        } else {
+-            true
+-        }
+-
+-        if (canExact) {
++        if (canScheduleExactAlarms(context)) {
+             alarmManager.setExactAndAllowWhileIdle(
+                 AlarmManager.RTC_WAKEUP,
+                 triggerAtMillis,
+diff -ruN orig/app/src/main/java/at/gabl/calendar/ui/GablViewModel.kt new/app/src/main/java/at/gabl/calendar/ui/GablViewModel.kt
+--- orig/app/src/main/java/at/gabl/calendar/ui/GablViewModel.kt	2026-12-27 11:31:57.195952234 +0100
++++ new/app/src/main/java/at/gabl/calendar/ui/GablViewModel.kt	2026-12-27 12:39:10.666379717 +0100
+@@ -14,6 +14,7 @@
+ import at.gabl.calendar.data.model.UserPreferencesState
+ import at.gabl.calendar.domain.ResolvedSchedule
+ import at.gabl.calendar.domain.SearchableAddress
++import at.gabl.calendar.domain.currentDateFlow
+ import at.gabl.calendar.notifications.NotificationHelper
+ import at.gabl.calendar.notifications.ReminderCalculator
+ import at.gabl.calendar.notifications.ReminderScheduler
+@@ -79,7 +80,19 @@
+             initialValue = AppUiState.Loading
+         )
+ 
++    // Stops as soon as the screen is hidden, so returning to the app always re-reads the date
++    val today: StateFlow<LocalDate> = currentDateFlow { LocalDate.now(ReminderCalculator.VIENNA_ZONE) }
++        .stateIn(
++            scope = viewModelScope,
++            started = SharingStarted.WhileSubscribed(),
++            initialValue = LocalDate.now(ReminderCalculator.VIENNA_ZONE)
++        )
++
+     init {
++        // Alarms are gone after a force stop or a restore to a new phone, so set them again
++        viewModelScope.launch {
++            ReminderScheduler.syncReminders(gablApp, repository, preferencesStore)
++        }
+         viewModelScope.launch {
+             _searchQuery.collect { query ->
+                 _searchResults.value = repository.searchAddresses(query)
+@@ -146,14 +159,13 @@
+                 locality = target.address.locality,
+                 categorySelections = selections
+             )
+-            preferencesStore.upsertAddress(config, setActive = true)
++            changeWithReminders { preferencesStore.upsertAddress(config, setActive = true) }
+             // Wait until uiState has emitted the updated preferences & resolved schedule before navigating
+             uiState.first { state ->
+                 state is AppUiState.Ready &&
+                     state.preferences.savedAddresses.any { it.id == config.id } &&
+                     state.preferences.activeAddress?.id == config.id
+             }
+-            ReminderScheduler.syncReminders(gablApp, repository, preferencesStore)
+             onCompleted()
+         }
+     }
+@@ -166,12 +178,11 @@
+ 
+     fun deleteAddress(addressId: String, onAllAddressesDeleted: () -> Unit = {}) {
+         viewModelScope.launch {
+-            preferencesStore.removeAddress(addressId)
++            changeWithReminders { preferencesStore.removeAddress(addressId) }
+             val updatedState = uiState.first { state ->
+                 state is AppUiState.Ready &&
+                     state.preferences.savedAddresses.none { it.id == addressId }
+             } as AppUiState.Ready
+-            ReminderScheduler.syncReminders(gablApp, repository, preferencesStore)
+             if (updatedState.preferences.savedAddresses.isEmpty()) {
+                 onAllAddressesDeleted()
+             }
+@@ -191,26 +202,29 @@
+         }
+     }
+ 
+-    fun saveReminders(config: ReminderConfig) {
++    fun saveReminders(addressId: String, config: ReminderConfig) {
+         viewModelScope.launch {
+-            preferencesStore.updateReminderConfig(config)
+-            ReminderScheduler.syncReminders(gablApp, repository, preferencesStore)
++            changeWithReminders { preferencesStore.updateReminderConfig(addressId, config) }
+         }
+     }
+ 
+-    fun removeAllReminders() {
++    fun removeReminders(addressId: String) {
+         viewModelScope.launch {
+-            val current = preferencesStore.getSnapshot().reminderConfig
+-            val cleared = current.copy(
+-                enabled = false,
+-                perPickupEnabled = false,
+-                weeklySummaryEnabled = false
+-            )
+-            preferencesStore.updateReminderConfig(cleared)
+-            ReminderScheduler.clearAllReminders(gablApp)
++            val current = preferencesStore.getSnapshot().savedAddresses
++                .firstOrNull { it.id == addressId } ?: return@launch
++            changeWithReminders {
++                preferencesStore.updateReminderConfig(addressId, current.reminders.disabled())
++            }
++            if (preferencesStore.getSnapshot().savedAddresses.none { it.reminders.enabled }) {
++                ReminderScheduler.clearAllReminders(gablApp)
++            }
+         }
+     }
+ 
++    private suspend fun changeWithReminders(change: suspend () -> Unit) {
++        ReminderScheduler.applyChange(gablApp, repository, preferencesStore, change)
++    }
++
+     private fun emptySchedule(): ResolvedSchedule {
+         val nowYm = YearMonth.now()
+         return ResolvedSchedule(
+diff -ruN orig/app/src/main/java/at/gabl/calendar/ui/calendar/CalendarScreen.kt new/app/src/main/java/at/gabl/calendar/ui/calendar/CalendarScreen.kt
+--- orig/app/src/main/java/at/gabl/calendar/ui/calendar/CalendarScreen.kt	2026-12-27 11:31:57.195472980 +0100
++++ new/app/src/main/java/at/gabl/calendar/ui/calendar/CalendarScreen.kt	2026-12-27 12:46:56.181920949 +0100
+@@ -48,7 +48,6 @@
+ import at.gabl.calendar.domain.PickupOccurrence
+ import at.gabl.calendar.domain.ResolvedCategoryLegend
+ import at.gabl.calendar.domain.ResolvedSchedule
+-import at.gabl.calendar.notifications.ReminderCalculator
+ import at.gabl.calendar.ui.components.CategoryIconBadge
+ import at.gabl.calendar.ui.components.LanguageDropdownButton
+ import at.gabl.calendar.ui.components.WasteIcons
+@@ -66,13 +65,14 @@
+     savedAddresses: List<SavedAddressConfig>,
+     activeAddress: SavedAddressConfig,
+     schedule: ResolvedSchedule,
++    today: LocalDate,
+     onSelectAddress: (String) -> Unit,
+     onAddAddressClick: () -> Unit,
++    onChooseRoute: () -> Unit,
+     onSetLanguage: (AppLanguage) -> Unit,
+     modifier: Modifier = Modifier
+ ) {
+     val colors = MaterialTheme.colorScheme
+-    val today = remember { LocalDate.now(ReminderCalculator.VIENNA_ZONE) }
+     val langCode = LocalAppLanguageCode.current
+     val locale = LocalAppLocale.current
+ 
+@@ -137,7 +137,11 @@
+             Text(
+                 text = appString(R.string.app_name),
+                 style = MaterialTheme.typography.titleMedium,
+-                color = colors.primary
++                color = colors.primary,
++                // Long names wrap instead of pushing the language button off the screen
++                modifier = Modifier
++                    .weight(1f)
++                    .padding(end = 8.dp)
+             )
+ 
+             LanguageDropdownButton(onSetLanguage = onSetLanguage)
+@@ -249,6 +253,15 @@
+ 
+         Spacer(modifier = Modifier.height(14.dp))
+ 
++        if (schedule.categoriesMissingRoute.isNotEmpty()) {
++            MissingRouteCard(
++                categories = schedule.categoriesMissingRoute,
++                langCode = langCode,
++                onClick = onChooseRoute
++            )
++            Spacer(modifier = Modifier.height(14.dp))
++        }
++
+         MonthCalendarCard(
+             yearMonth = displayedYearMonth,
+             minYearMonth = schedule.minYearMonth,
+@@ -320,6 +333,32 @@
+         )
+     }
+ }
++
++@Composable
++private fun MissingRouteCard(
++    categories: List<ResolvedCategoryLegend>,
++    langCode: String,
++    onClick: () -> Unit
++) {
++    val colors = MaterialTheme.colorScheme
++    Surface(
++        shape = RoundedCornerShape(16.dp),
++        color = colors.errorContainer,
++        modifier = Modifier
++            .fillMaxWidth()
++            .clickable(onClick = onClick)
++    ) {
++        Text(
++            text = appString(
++                R.string.route_missing_notice,
++                categories.joinToString(", ") { it.name.resolve(langCode) }
++            ),
++            style = MaterialTheme.typography.bodyMedium,
++            color = colors.onErrorContainer,
++            modifier = Modifier.padding(16.dp)
++        )
++    }
++}
+ 
+ @Composable
+ private fun LegendItem(
+diff -ruN orig/app/src/main/java/at/gabl/calendar/ui/calendar/MonthCalendarGrid.kt new/app/src/main/java/at/gabl/calendar/ui/calendar/MonthCalendarGrid.kt
+--- orig/app/src/main/java/at/gabl/calendar/ui/calendar/MonthCalendarGrid.kt	2026-12-27 11:31:57.195618906 +0100
++++ new/app/src/main/java/at/gabl/calendar/ui/calendar/MonthCalendarGrid.kt	2026-12-27 12:14:03.700885436 +0100
+@@ -117,11 +117,38 @@
+                 .fillMaxWidth()
+                 .padding(horizontal = 12.dp, vertical = 14.dp)
+         ) {
++            val todayYm = YearMonth.from(today)
++            // Title on the left, controls on the right: nothing moves when "Today" comes and goes
+             Row(
+                 modifier = Modifier.fillMaxWidth(),
+-                verticalAlignment = Alignment.CenterVertically,
+-                horizontalArrangement = Arrangement.SpaceBetween
++                verticalAlignment = Alignment.CenterVertically
+             ) {
++                Text(
++                    text = monthTitle,
++                    style = MaterialTheme.typography.titleLarge,
++                    color = colors.onSurface,
++                    modifier = Modifier
++                        .weight(1f)
++                        .padding(start = 8.dp)
++                )
++
++                if (yearMonth != todayYm && !todayYm.isBefore(minYearMonth) && !todayYm.isAfter(maxYearMonth)) {
++                    Surface(
++                        shape = RoundedCornerShape(8.dp),
++                        color = colors.primaryContainer,
++                        modifier = Modifier
++                            .padding(horizontal = 6.dp)
++                            .clickable(onClick = onJumpToToday)
++                    ) {
++                        Text(
++                            text = appString(R.string.btn_today),
++                            style = MaterialTheme.typography.labelMedium,
++                            color = colors.onPrimaryContainer,
++                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
++                        )
++                    }
++                }
++
+                 IconButton(
+                     onClick = onPreviousMonth,
+                     enabled = canGoPrev,
+@@ -134,32 +161,6 @@
+                     )
+                 }
+ 
+-                Row(
+-                    verticalAlignment = Alignment.CenterVertically,
+-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+-                ) {
+-                    Text(
+-                        text = monthTitle,
+-                        style = MaterialTheme.typography.titleLarge,
+-                        color = colors.onSurface
+-                    )
+-                    val todayYm = YearMonth.from(today)
+-                    if (yearMonth != todayYm && !todayYm.isBefore(minYearMonth) && !todayYm.isAfter(maxYearMonth)) {
+-                        Surface(
+-                            shape = RoundedCornerShape(8.dp),
+-                            color = colors.primaryContainer,
+-                            modifier = Modifier.clickable(onClick = onJumpToToday)
+-                        ) {
+-                            Text(
+-                                text = appString(R.string.btn_today),
+-                                style = MaterialTheme.typography.labelSmall,
+-                                color = colors.onPrimaryContainer,
+-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+-                            )
+-                        }
+-                    }
+-                }
+-
+                 IconButton(
+                     onClick = onNextMonth,
+                     enabled = canGoNext,
+diff -ruN orig/app/src/main/java/at/gabl/calendar/ui/components/AppSwitch.kt new/app/src/main/java/at/gabl/calendar/ui/components/AppSwitch.kt
+--- orig/app/src/main/java/at/gabl/calendar/ui/components/AppSwitch.kt	1970-01-01 01:00:00.000000000 +0100
++++ new/app/src/main/java/at/gabl/calendar/ui/components/AppSwitch.kt	2026-12-27 12:14:03.698605392 +0100
+@@ -0,0 +1,30 @@
++package at.gabl.calendar.ui.components
++
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Switch
++import androidx.compose.material3.SwitchDefaults
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.Modifier
++
++/**
++ * Switch whose "off" state stays visible. The Material default draws the knob and border in the
++ * theme's outline color, which is kept very light in this app because cards use it as a border.
++ */
++@Composable
++fun AppSwitch(
++    checked: Boolean,
++    onCheckedChange: (Boolean) -> Unit,
++    modifier: Modifier = Modifier
++) {
++    val colors = MaterialTheme.colorScheme
++    Switch(
++        checked = checked,
++        onCheckedChange = onCheckedChange,
++        modifier = modifier,
++        colors = SwitchDefaults.colors(
++            uncheckedThumbColor = colors.onSurfaceVariant,
++            uncheckedTrackColor = colors.surfaceVariant,
++            uncheckedBorderColor = colors.onSurfaceVariant
++        )
++    )
++}
+diff -ruN orig/app/src/main/java/at/gabl/calendar/ui/navigation/GablNavHost.kt new/app/src/main/java/at/gabl/calendar/ui/navigation/GablNavHost.kt
+--- orig/app/src/main/java/at/gabl/calendar/ui/navigation/GablNavHost.kt	2026-12-27 11:31:57.196361311 +0100
++++ new/app/src/main/java/at/gabl/calendar/ui/navigation/GablNavHost.kt	2026-12-27 12:39:10.666709973 +0100
+@@ -258,16 +258,23 @@
+             composable(MainRoutes.CALENDAR) {
+                 val activeAddr = state.preferences.activeAddress
+                 val schedule = state.activeSchedule
++                val today by viewModel.today.collectAsStateWithLifecycle()
+                 if (activeAddr != null && schedule != null) {
+                     CalendarScreen(
+                         savedAddresses = state.preferences.savedAddresses,
+                         activeAddress = activeAddr,
+                         schedule = schedule,
++                        today = today,
+                         onSelectAddress = viewModel::selectActiveAddress,
+                         onAddAddressClick = {
+                             viewModel.updateSearchQuery("")
+                             navController.navigate(MainRoutes.ADD_ADDRESS)
+                         },
++                        onChooseRoute = {
++                            viewModel.prepareEditAddressSetup(activeAddr.id) {
++                                navController.navigate(MainRoutes.WASTE_SETUP)
++                            }
++                        },
+                         onSetLanguage = viewModel::setLanguage
+                     )
+                 }
+@@ -279,7 +286,6 @@
+                     SettingsScreen(
+                         savedAddresses = state.preferences.savedAddresses,
+                         activeAddress = activeAddr,
+-                        reminderConfig = state.preferences.reminderConfig,
+                         themeMode = state.preferences.themeMode,
+                         onSelectAddress = viewModel::selectActiveAddress,
+                         onAddAddress = {
+@@ -296,8 +302,8 @@
+                         },
+                         onSetLanguage = viewModel::setLanguage,
+                         onSetThemeMode = viewModel::setThemeMode,
+-                        onSaveReminders = viewModel::saveReminders,
+-                        onRemoveAllReminders = viewModel::removeAllReminders
++                        onSaveReminders = { config -> viewModel.saveReminders(activeAddr.id, config) },
++                        onRemoveReminders = { viewModel.removeReminders(activeAddr.id) }
+                     )
+                 }
+             }
+diff -ruN orig/app/src/main/java/at/gabl/calendar/ui/onboarding/WasteSetupScreen.kt new/app/src/main/java/at/gabl/calendar/ui/onboarding/WasteSetupScreen.kt
+--- orig/app/src/main/java/at/gabl/calendar/ui/onboarding/WasteSetupScreen.kt	2026-12-27 11:31:57.196649021 +0100
++++ new/app/src/main/java/at/gabl/calendar/ui/onboarding/WasteSetupScreen.kt	2026-12-27 12:14:03.700447024 +0100
+@@ -28,7 +28,6 @@
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Surface
+-import androidx.compose.material3.Switch
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.getValue
+@@ -47,9 +46,12 @@
+ import at.gabl.calendar.data.model.Group
+ import at.gabl.calendar.data.model.ServiceOption
+ import at.gabl.calendar.domain.ScheduleResolver
++import at.gabl.calendar.ui.components.AppSwitch
+ import at.gabl.calendar.ui.components.CategoryIconBadge
+ import at.gabl.calendar.ui.theme.LocalAppLanguageCode
++import at.gabl.calendar.ui.theme.LocalAppLocale
+ import at.gabl.calendar.ui.theme.appString
++import java.time.format.TextStyle
+ 
+ @Composable
+ fun WasteSetupScreen(
+@@ -70,6 +72,10 @@
+     }
+ 
+     val hasAtLeastOneEnabled = selections.values.any { it.enabled }
++    val needsRouteAnswer = calendar.categories.any { category ->
++        val selection = selections[category.id]
++        selection?.enabled == true && ScheduleResolver.needsRouteAnswer(category, address, selection)
++    }
+ 
+     Surface(
+         modifier = Modifier.fillMaxSize(),
+@@ -147,7 +153,7 @@
+ 
+             Button(
+                 onClick = { onSave(selections) },
+-                enabled = hasAtLeastOneEnabled,
++                enabled = hasAtLeastOneEnabled && !needsRouteAnswer,
+                 modifier = Modifier
+                     .fillMaxWidth()
+                     .height(52.dp),
+@@ -203,9 +209,9 @@
+         currentOption?.group == "@address" &&
+         address.groups[category.id] == null
+ 
++    val locale = LocalAppLocale.current
+     val candidateIds = remember(category, address) {
+-        address.candidates[category.id]?.takeIf { it.isNotEmpty() }
+-            ?: category.groups.filter { it.assignment != "container" }.map { it.id }
++        ScheduleResolver.routeCandidates(category, address)
+     }
+ 
+     Surface(
+@@ -245,7 +251,7 @@
+                     }
+                 }
+ 
+-                Switch(
++                AppSwitch(
+                     checked = selection.enabled,
+                     onCheckedChange = { enabled ->
+                         val nextOptionId = if (enabled) {
+@@ -293,26 +299,47 @@
+                 Text(
+                     text = appString(R.string.waste_ambiguous_route),
+                     style = MaterialTheme.typography.labelMedium,
+-                    color = colors.onSurfaceVariant
++                    color = if (ScheduleResolver.needsRouteAnswer(category, address, selection)) {
++                        colors.error
++                    } else {
++                        colors.onSurfaceVariant
++                    }
+                 )
+                 Spacer(modifier = Modifier.height(6.dp))
+                 FlowRow(
+                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                     verticalArrangement = Arrangement.spacedBy(8.dp)
+                 ) {
+-                    val chosenCand = selection.selectedCandidateGroupId ?: candidateIds.firstOrNull()
+                     candidateIds.forEach { candId ->
+-                        val groupLabel = category.groups.firstOrNull { it.id == candId }?.label ?: candId
++                        val group = category.groups.firstOrNull { it.id == candId }
++                        val dayName = group?.collectionDay
++                            ?.getDisplayName(TextStyle.FULL, locale)
++                            ?.replaceFirstChar { it.titlecase(locale) }
+                         OptionChip(
+-                            label = groupLabel,
+-                            selected = candId == chosenCand,
++                            label = listOfNotNull(group?.label ?: candId, dayName).joinToString(" · "),
++                            selected = candId == selection.selectedCandidateGroupId,
+                             onClick = {
+                                 onSelectionChanged(
+-                                    selection.copy(selectedCandidateGroupId = candId)
++                                    selection.copy(
++                                        selectedCandidateGroupId = candId,
++                                        isRouteUnknown = false
++                                    )
+                                 )
+                             }
+                         )
+                     }
++                    OptionChip(
++                        label = appString(R.string.waste_route_unknown),
++                        selected = selection.isRouteUnknown,
++                        onClick = {
++                            onSelectionChanged(
++                                selection.copy(
++                                    selectedCandidateGroupId = null,
++                                    isRouteUnknown = true
++                                )
++                            )
++                        }
++                    )
+                 }
+             }
+         }
+diff -ruN orig/app/src/main/java/at/gabl/calendar/ui/settings/SettingsScreen.kt new/app/src/main/java/at/gabl/calendar/ui/settings/SettingsScreen.kt
+--- orig/app/src/main/java/at/gabl/calendar/ui/settings/SettingsScreen.kt	2026-12-27 11:31:57.196836341 +0100
++++ new/app/src/main/java/at/gabl/calendar/ui/settings/SettingsScreen.kt	2026-12-27 12:39:10.668598630 +0100
+@@ -3,6 +3,7 @@
+ import android.Manifest
+ import android.app.TimePickerDialog
+ import android.content.Intent
++import android.net.Uri
+ import android.os.Build
+ import android.provider.Settings
+ import androidx.activity.compose.rememberLauncherForActivityResult
+@@ -30,6 +31,7 @@
+ import androidx.compose.material.icons.filled.Delete
+ import androidx.compose.material.icons.filled.Edit
+ import androidx.compose.material.icons.filled.KeyboardArrowDown
++import androidx.compose.material.icons.filled.Notifications
+ import androidx.compose.material3.AlertDialog
+ import androidx.compose.material3.Button
+ import androidx.compose.material3.ButtonDefaults
+@@ -46,7 +48,6 @@
+ import androidx.compose.material3.SnackbarHostState
+ import androidx.compose.material3.SnackbarResult
+ import androidx.compose.material3.Surface
+-import androidx.compose.material3.Switch
+ import androidx.compose.material3.Text
+ import androidx.compose.material3.TextButton
+ import androidx.compose.runtime.Composable
+@@ -66,6 +67,8 @@
+ import at.gabl.calendar.data.model.ReminderConfig
+ import at.gabl.calendar.data.model.SavedAddressConfig
+ import at.gabl.calendar.notifications.NotificationHelper
++import at.gabl.calendar.notifications.ReminderScheduler
++import at.gabl.calendar.ui.components.AppSwitch
+ import at.gabl.calendar.ui.theme.LocalAppLanguageCode
+ import at.gabl.calendar.ui.theme.LocalAppLocale
+ import at.gabl.calendar.ui.theme.appString
+@@ -74,11 +77,12 @@
+ import java.time.format.TextStyle
+ import java.util.Locale
+ 
++private const val GABL_WEBSITE_HOST = "www.gabl.gv.at"
++
+ @Composable
+ fun SettingsScreen(
+     savedAddresses: List<SavedAddressConfig>,
+     activeAddress: SavedAddressConfig,
+-    reminderConfig: ReminderConfig,
+     themeMode: AppThemeMode,
+     onSelectAddress: (String) -> Unit,
+     onAddAddress: () -> Unit,
+@@ -87,7 +91,7 @@
+     onSetLanguage: (AppLanguage) -> Unit,
+     onSetThemeMode: (AppThemeMode) -> Unit,
+     onSaveReminders: (ReminderConfig) -> Unit,
+-    onRemoveAllReminders: () -> Unit,
++    onRemoveReminders: () -> Unit,
+     modifier: Modifier = Modifier
+ ) {
+     val colors = MaterialTheme.colorScheme
+@@ -97,19 +101,24 @@
+     val snackbarHostState = remember { SnackbarHostState() }
+     val coroutineScope = rememberCoroutineScope()
+ 
+-    var draftReminder by remember(reminderConfig) {
++    // Reminders are set per address: this section edits the selected one
++    val reminderConfig = activeAddress.reminders
++    val activeAddressName = activeAddress.compactDisplayName()
++    var draftReminder by remember(activeAddress.id, reminderConfig) {
+         val normalized = if (!reminderConfig.enabled) {
+-            reminderConfig.copy(perPickupEnabled = false, weeklySummaryEnabled = false)
++            reminderConfig.disabled()
+         } else {
+             reminderConfig
+         }
+-        mutableStateOf(normalized)
++        mutableStateOf(normalized.normalized())
+     }
+     var addressPendingDelete by remember { mutableStateOf<SavedAddressConfig?>(null) }
+ 
+-    val msgSaved = appString(R.string.reminder_saved_confirmation)
+-    val msgDisabled = appString(R.string.reminder_disabled_confirmation)
+-    val msgRemovedAll = appString(R.string.reminders_removed_confirmation)
++    val msgSaved = appString(R.string.reminder_saved_confirmation, activeAddressName)
++    val msgSavedInexact = appString(R.string.reminder_saved_inexact)
++    val msgSameDayTooLate = appString(R.string.reminder_same_day_too_late)
++    val msgDisabled = appString(R.string.reminder_disabled_confirmation, activeAddressName)
++    val msgRemoved = appString(R.string.reminders_removed_confirmation, activeAddressName)
+     val msgSelectMode = appString(R.string.reminder_select_at_least_one_mode)
+     val msgPermDenied = appString(R.string.notification_permission_denied)
+     val lblOpenSettings = appString(R.string.btn_open_settings)
+@@ -121,6 +130,40 @@
+         runCatching { context.startActivity(settingsIntent) }
+     }
+ 
++    val openGablWebsite: () -> Unit = {
++        // Does nothing on a device without a browser
++        runCatching {
++            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://$GABL_WEBSITE_HOST")))
++        }
++    }
++
++    val openExactAlarmSettings: () -> Unit = {
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
++            val settingsIntent = Intent(
++                Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
++                Uri.fromParts("package", context.packageName, null)
++            )
++            runCatching { context.startActivity(settingsIntent) }
++        }
++    }
++
++    val showSavedMessage: () -> Unit = {
++        coroutineScope.launch {
++            if (ReminderScheduler.canScheduleExactAlarms(context)) {
++                snackbarHostState.showSnackbar(msgSaved)
++            } else {
++                val res = snackbarHostState.showSnackbar(
++                    message = msgSavedInexact,
++                    actionLabel = lblOpenSettings,
++                    duration = SnackbarDuration.Long
++                )
++                if (res == SnackbarResult.ActionPerformed) {
++                    openExactAlarmSettings()
++                }
++            }
++        }
++    }
++
+     val notificationPermissionLauncher = rememberLauncherForActivityResult(
+         contract = ActivityResultContracts.RequestPermission()
+     ) { isGranted ->
+@@ -131,9 +174,7 @@
+             )
+             draftReminder = activeDraft
+             onSaveReminders(activeDraft)
+-            coroutineScope.launch {
+-                snackbarHostState.showSnackbar(msgSaved)
+-            }
++            showSavedMessage()
+         } else {
+             coroutineScope.launch {
+                 val res = snackbarHostState.showSnackbar(
+@@ -155,7 +196,7 @@
+ 
+         if (!anyModeEnabled) {
+             if (reminderConfig.enabled) {
+-                onRemoveAllReminders()
++                onRemoveReminders()
+                 coroutineScope.launch {
+                     snackbarHostState.showSnackbar(msgDisabled)
+                 }
+@@ -181,21 +222,15 @@
+             }
+         } else {
+             onSaveReminders(nextConfig)
+-            coroutineScope.launch {
+-                snackbarHostState.showSnackbar(msgSaved)
+-            }
++            showSavedMessage()
+         }
+     }
+ 
+-    val triggerRemoveAllReminders: () -> Unit = {
+-        draftReminder = draftReminder.copy(
+-            enabled = false,
+-            perPickupEnabled = false,
+-            weeklySummaryEnabled = false
+-        )
+-        onRemoveAllReminders()
++    val triggerRemoveReminders: () -> Unit = {
++        draftReminder = draftReminder.disabled()
++        onRemoveReminders()
+         coroutineScope.launch {
+-            snackbarHostState.showSnackbar(msgRemovedAll)
++            snackbarHostState.showSnackbar(msgRemoved)
+         }
+     }
+ 
+@@ -272,6 +307,8 @@
+                                     style = MaterialTheme.typography.labelMedium,
+                                     color = colors.onSurfaceVariant
+                                 )
++                                Spacer(modifier = Modifier.height(4.dp))
++                                ReminderStatusLine(reminders = addr.reminders, locale = locale)
+                             }
+ 
+                             IconButton(
+@@ -393,6 +430,21 @@
+                         .fillMaxWidth()
+                         .padding(16.dp)
+                 ) {
++                    Text(
++                        text = appString(R.string.settings_reminders_for, activeAddressName),
++                        style = MaterialTheme.typography.titleMedium,
++                        color = colors.primary
++                    )
++                    if (savedAddresses.size > 1) {
++                        Spacer(modifier = Modifier.height(4.dp))
++                        Text(
++                            text = appString(R.string.settings_reminders_per_address_hint),
++                            style = MaterialTheme.typography.labelMedium,
++                            color = colors.onSurfaceVariant
++                        )
++                    }
++                    Spacer(modifier = Modifier.height(14.dp))
++
+                     // Mode A: Before each scheduled pickup
+                     Row(
+                         modifier = Modifier.fillMaxWidth(),
+@@ -404,7 +456,7 @@
+                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                             color = colors.onSurface
+                         )
+-                        Switch(
++                        AppSwitch(
+                             checked = draftReminder.perPickupEnabled,
+                             onCheckedChange = { checked ->
+                                 val nextWeekly = draftReminder.weeklySummaryEnabled
+@@ -421,7 +473,7 @@
+                         DaysBeforeRow(
+                             daysBefore = draftReminder.daysBefore,
+                             onSelectDaysBefore = { days ->
+-                                draftReminder = draftReminder.copy(daysBefore = days)
++                                draftReminder = draftReminder.withDaysBefore(days)
+                             }
+                         )
+                         Spacer(modifier = Modifier.height(8.dp))
+@@ -430,10 +482,16 @@
+                             hour = draftReminder.perPickupHour,
+                             minute = draftReminder.perPickupMinute,
+                             onTimeSelected = { h, m ->
+-                                draftReminder = draftReminder.copy(
++                                val picked = draftReminder.copy(
+                                     perPickupHour = h,
+                                     perPickupMinute = m
+                                 )
++                                draftReminder = picked.normalized()
++                                if (draftReminder != picked) {
++                                    coroutineScope.launch {
++                                        snackbarHostState.showSnackbar(msgSameDayTooLate)
++                                    }
++                                }
+                             }
+                         )
+                     }
+@@ -453,7 +511,7 @@
+                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                             color = colors.onSurface
+                         )
+-                        Switch(
++                        AppSwitch(
+                             checked = draftReminder.weeklySummaryEnabled,
+                             onCheckedChange = { checked ->
+                                 val nextPerPickup = draftReminder.perPickupEnabled
+@@ -510,7 +568,7 @@
+                     Spacer(modifier = Modifier.height(10.dp))
+ 
+                     OutlinedButton(
+-                        onClick = triggerRemoveAllReminders,
++                        onClick = triggerRemoveReminders,
+                         modifier = Modifier
+                             .fillMaxWidth()
+                             .height(46.dp),
+@@ -525,7 +583,7 @@
+                         )
+                         Spacer(modifier = Modifier.width(6.dp))
+                         Text(
+-                            text = appString(R.string.btn_remove_all_reminders),
++                            text = appString(R.string.btn_remove_reminders),
+                             style = MaterialTheme.typography.labelLarge,
+                             color = colors.error
+                         )
+@@ -626,6 +684,46 @@
+                     }
+                 }
+             }
++
++            Spacer(modifier = Modifier.height(20.dp))
++
++            // 6. Link to the GABL homepage
++            SectionHeader(appString(R.string.settings_more_info_header))
++            Spacer(modifier = Modifier.height(8.dp))
++
++            Surface(
++                shape = RoundedCornerShape(16.dp),
++                color = colors.surface,
++                border = BorderStroke(1.dp, colors.outline),
++                modifier = Modifier
++                    .fillMaxWidth()
++                    .clickable(onClick = openGablWebsite)
++            ) {
++                Row(
++                    modifier = Modifier
++                        .fillMaxWidth()
++                        .padding(horizontal = 16.dp, vertical = 14.dp),
++                    verticalAlignment = Alignment.CenterVertically
++                ) {
++                    Column(modifier = Modifier.weight(1f)) {
++                        Text(
++                            text = appString(R.string.settings_gabl_website),
++                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
++                            color = colors.onSurface
++                        )
++                        Text(
++                            text = GABL_WEBSITE_HOST,
++                            style = MaterialTheme.typography.labelMedium,
++                            color = colors.onSurfaceVariant
++                        )
++                    }
++                    Icon(
++                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
++                        contentDescription = null,
++                        tint = colors.onSurfaceVariant
++                    )
++                }
++            }
+         }
+     }
+ 
+@@ -675,6 +773,60 @@
+     )
+ }
+ 
++/** Shows at a glance whether, and when, an address has reminders. */
++@Composable
++private fun ReminderStatusLine(reminders: ReminderConfig, locale: Locale) {
++    val colors = MaterialTheme.colorScheme
++    val parts = mutableListOf<String>()
++    if (reminders.isPerPickupActive) {
++        val time = reminders.normalized().perPickupTime
++        parts += daysBeforeLabel(reminders.daysBefore) + ", " + formatTime(time.hour, time.minute)
++    }
++    if (reminders.isWeeklySummaryActive) {
++        val time = reminders.weeklyTime
++        parts += appString(
++            R.string.settings_reminder_summary_weekly,
++            reminders.weeklyDayOfWeek.getDisplayName(TextStyle.SHORT, locale),
++            formatTime(time.hour, time.minute)
++        )
++    }
++
++    if (parts.isEmpty()) {
++        Text(
++            text = appString(R.string.settings_no_reminders),
++            style = MaterialTheme.typography.labelMedium,
++            color = colors.onSurfaceVariant
++        )
++    } else {
++        Row {
++            Icon(
++                imageVector = Icons.Default.Notifications,
++                contentDescription = appString(R.string.settings_reminders_header),
++                tint = colors.primary,
++                modifier = Modifier.size(15.dp)
++            )
++            Spacer(modifier = Modifier.width(4.dp))
++            Text(
++                text = parts.joinToString("\n"),
++                style = MaterialTheme.typography.labelMedium,
++                color = colors.primary
++            )
++        }
++    }
++}
++
++@Composable
++private fun daysBeforeLabel(days: Int): String = appString(
++    when (days) {
++        0 -> R.string.settings_remind_same_day
++        2 -> R.string.settings_remind_2_days
++        else -> R.string.settings_remind_1_day
++    }
++)
++
++private fun formatTime(hour: Int, minute: Int): String =
++    String.format(Locale.ROOT, "%02d:%02d", hour, minute)
++
+ @Composable
+ private fun DaysBeforeRow(
+     daysBefore: Int,
+@@ -779,9 +931,7 @@
+     onTimeSelected: (Int, Int) -> Unit
+ ) {
+     val context = LocalContext.current
+-    val formatted = remember(hour, minute) {
+-        String.format(Locale.ROOT, "%02d:%02d", hour, minute)
+-    }
++    val formatted = remember(hour, minute) { formatTime(hour, minute) }
+ 
+     Row(
+         modifier = Modifier.fillMaxWidth(),
+diff -ruN orig/app/src/main/res/values/app_label.xml new/app/src/main/res/values/app_label.xml
+--- orig/app/src/main/res/values/app_label.xml	1970-01-01 01:00:00.000000000 +0100
++++ new/app/src/main/res/values/app_label.xml	2026-12-27 12:46:56.180844363 +0100
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <!-- Short name under the app icon; the full name is app_name in strings.xml -->
++    <string name="app_label" translatable="false">GABL</string>
++</resources>
+diff -ruN orig/app/src/main/res/values/strings.xml new/app/src/main/res/values/strings.xml
+--- orig/app/src/main/res/values/strings.xml	2026-12-27 11:31:57.190549209 +0100
++++ new/app/src/main/res/values/strings.xml	2026-12-27 12:46:56.180111666 +0100
+@@ -1,10 +1,10 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="app_name">Müllkalender GABL</string>
++    <string name="app_name">GABL Waste Collection Calendar</string>
+     <string name="region_bruck">Bruck an der Leitha District</string>
+ 
+     <!-- Onboarding: Address Lookup -->
+-    <string name="address_title">Müllkalender – Bruck an der Leitha</string>
++    <string name="address_title">GABL Waste Collection Calendar</string>
+     <string name="address_subtitle">Find your street or municipality to view your pickup calendar</string>
+     <string name="address_add_title">Add Address</string>
+     <string name="address_search_placeholder">Search street, village, or town…</string>
+@@ -14,7 +14,9 @@
+     <!-- Onboarding / Edit: Waste Types -->
+     <string name="waste_title">Select Waste Types</string>
+     <string name="waste_subtitle">Choose categories and pickup intervals for %1$s</string>
+-    <string name="waste_ambiguous_route">Select your pickup route (see street legend):</string>
++    <string name="waste_ambiguous_route">Your street has no fixed route in the GABL calendar. Choose your usual collection day, or ask GABL (www.gabl.gv.at).</string>
++    <string name="waste_route_unknown">I don\'t know yet</string>
++    <string name="route_missing_notice">Choose your pickup route for: %1$s. Until then, these pickups are missing from the calendar and reminders.</string>
+     <string name="btn_finish_setup">Finish Setup</string>
+     <string name="btn_save_changes">Save Changes</string>
+ 
+@@ -54,6 +56,10 @@
+     <string name="settings_manage_waste_subtitle">&amp; Frequency (%1$d selected)</string>
+ 
+     <string name="settings_reminders_header">Reminders</string>
++    <string name="settings_reminders_for">Address: %1$s</string>
++    <string name="settings_reminders_per_address_hint">Each address has its own reminders. To change another one, select it in the list above.</string>
++    <string name="settings_no_reminders">No reminders</string>
++    <string name="settings_reminder_summary_weekly">Weekly: %1$s, %2$s</string>
+     <string name="settings_reminder_master">Reminder notifications</string>
+     <string name="settings_per_pickup_title">Before scheduled pickup</string>
+     <string name="settings_remind_me">Remind me</string>
+@@ -66,10 +72,12 @@
+     <string name="settings_weekly_day">Day of week</string>
+ 
+     <string name="btn_setup_reminder">Setup Reminder</string>
+-    <string name="btn_remove_all_reminders">Remove All Reminders</string>
+-    <string name="reminder_saved_confirmation">Reminders saved and scheduled.</string>
+-    <string name="reminder_disabled_confirmation">Reminders turned off.</string>
+-    <string name="reminders_removed_confirmation">All reminders cleared and disabled.</string>
++    <string name="btn_remove_reminders">Remove reminders for this address</string>
++    <string name="reminder_saved_confirmation">Reminders saved: %1$s</string>
++    <string name="reminder_saved_inexact">Reminders saved, but they may arrive late. Allow exact alarms to get them on time.</string>
++    <string name="reminder_same_day_too_late">Bins must be out by 06:00, so a same-day reminder has to be earlier.</string>
++    <string name="reminder_disabled_confirmation">Reminders turned off: %1$s</string>
++    <string name="reminders_removed_confirmation">Reminders removed: %1$s</string>
+     <string name="reminder_select_at_least_one_mode">Enable at least one reminder type (before pickup or weekly summary).</string>
+     <string name="notification_permission_denied">Notifications are blocked. Open App Settings to allow pickup reminders.</string>
+     <string name="btn_open_settings">Open Settings</string>
+@@ -85,6 +93,9 @@
+     <string name="lang_sk">Slovenčina</string>
+     <string name="lang_hu">Magyar</string>
+ 
++    <string name="settings_more_info_header">More information</string>
++    <string name="settings_gabl_website">Open GABL website</string>
++
+     <!-- Notifications -->
+     <string name="notif_channel_pickup_name">Pickup Reminders</string>
+     <string name="notif_channel_pickup_desc">Reminders before scheduled trash pickups</string>
+diff -ruN orig/app/src/main/res/values/themes.xml new/app/src/main/res/values/themes.xml
+--- orig/app/src/main/res/values/themes.xml	2026-12-27 13:17:05.712530354 +0100
++++ new/app/src/main/res/values/themes.xml	2026-12-27 13:17:05.716380732 +0100
+@@ -1,6 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+     <color name="splash_bg_light">#F7F8F6</color>
++    <color name="splash_bg_dark">#101411</color>
+     <style name="Theme.GablCalendar" parent="android:Theme.Material.Light.NoActionBar">
+         <item name="android:windowBackground">@color/splash_bg_light</item>
+     </style>
+diff -ruN orig/app/src/main/res/values-de/strings.xml new/app/src/main/res/values-de/strings.xml
+--- orig/app/src/main/res/values-de/strings.xml	2026-12-27 11:31:57.190873224 +0100
++++ new/app/src/main/res/values-de/strings.xml	2026-12-27 12:46:56.180367440 +0100
+@@ -1,10 +1,10 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="app_name">Müllkalender GABL</string>
++    <string name="app_name">GABL Müllabfuhrkalender</string>
+     <string name="region_bruck">Bezirk Bruck an der Leitha</string>
+ 
+     <!-- Onboarding: Address Lookup -->
+-    <string name="address_title">Müllkalender – Bruck an der Leitha</string>
++    <string name="address_title">GABL Müllabfuhrkalender</string>
+     <string name="address_subtitle">Finden Sie Ihre Straße oder Gemeinde für Ihren Abfuhrkalender</string>
+     <string name="address_add_title">Adresse hinzufügen</string>
+     <string name="address_search_placeholder">Straße, Ort oder Gemeinde suchen…</string>
+@@ -14,7 +14,9 @@
+     <!-- Onboarding / Edit: Waste Types -->
+     <string name="waste_title">Abfallarten wählen</string>
+     <string name="waste_subtitle">Kategorien und Abholintervalle für %1$s wählen</string>
+-    <string name="waste_ambiguous_route">Abfuhrgebiet wählen (siehe Straßenverzeichnis):</string>
++    <string name="waste_ambiguous_route">Für Ihre Straße gibt es im GABL-Kalender kein eindeutiges Abfuhrgebiet. Wählen Sie Ihren üblichen Abfuhrtag oder fragen Sie beim GABL nach (www.gabl.gv.at).</string>
++    <string name="waste_route_unknown">Weiß ich noch nicht</string>
++    <string name="route_missing_notice">Bitte Abfuhrgebiet wählen für: %1$s. Bis dahin fehlen diese Termine im Kalender und in den Erinnerungen.</string>
+     <string name="btn_finish_setup">Einrichtung abschließen</string>
+     <string name="btn_save_changes">Änderungen speichern</string>
+ 
+@@ -54,6 +56,10 @@
+     <string name="settings_manage_waste_subtitle">und Intervall (%1$d ausgewählt)</string>
+ 
+     <string name="settings_reminders_header">Erinnerungen</string>
++    <string name="settings_reminders_for">Adresse: %1$s</string>
++    <string name="settings_reminders_per_address_hint">Jede Adresse hat eigene Erinnerungen. Um eine andere zu ändern, wählen Sie sie oben in der Liste aus.</string>
++    <string name="settings_no_reminders">Keine Erinnerungen</string>
++    <string name="settings_reminder_summary_weekly">Wöchentlich: %1$s, %2$s</string>
+     <string name="settings_reminder_master">Erinnerungsbenachrichtigungen</string>
+     <string name="settings_per_pickup_title">Vor jeder Abholung</string>
+     <string name="settings_remind_me">Erinnern</string>
+@@ -66,10 +72,12 @@
+     <string name="settings_weekly_day">Wochentag</string>
+ 
+     <string name="btn_setup_reminder">Erinnerung einrichten</string>
+-    <string name="btn_remove_all_reminders">Alle Erinnerungen löschen</string>
+-    <string name="reminder_saved_confirmation">Erinnerungen gespeichert und geplant.</string>
+-    <string name="reminder_disabled_confirmation">Erinnerungen deaktiviert.</string>
+-    <string name="reminders_removed_confirmation">Alle Erinnerungen wurden gelöscht und deaktiviert.</string>
++    <string name="btn_remove_reminders">Erinnerungen für diese Adresse löschen</string>
++    <string name="reminder_saved_confirmation">Erinnerungen gespeichert: %1$s</string>
++    <string name="reminder_saved_inexact">Erinnerungen gespeichert, sie können aber verspätet kommen. Für pünktliche Erinnerungen bitte exakte Wecker erlauben.</string>
++    <string name="reminder_same_day_too_late">Die Tonnen müssen bis 06:00 Uhr draußen sein, daher muss eine Erinnerung am selben Tag früher kommen.</string>
++    <string name="reminder_disabled_confirmation">Erinnerungen deaktiviert: %1$s</string>
++    <string name="reminders_removed_confirmation">Erinnerungen gelöscht: %1$s</string>
+     <string name="reminder_select_at_least_one_mode">Bitte mindestens eine Erinnerungsart aktivieren.</string>
+     <string name="notification_permission_denied">Benachrichtigungen sind blockiert. Bitte in den App-Einstellungen erlauben.</string>
+     <string name="btn_open_settings">Einstellungen öffnen</string>
+@@ -85,6 +93,9 @@
+     <string name="lang_sk">Slovenčina</string>
+     <string name="lang_hu">Magyar</string>
+ 
++    <string name="settings_more_info_header">Weitere Informationen</string>
++    <string name="settings_gabl_website">GABL-Website öffnen</string>
++
+     <!-- Notifications -->
+     <string name="notif_channel_pickup_name">Abhol-Erinnerungen</string>
+     <string name="notif_channel_pickup_desc">Erinnerungen vor geplanten Müllabfuhren</string>
+diff -ruN orig/app/src/main/res/values-hu/strings.xml new/app/src/main/res/values-hu/strings.xml
+--- orig/app/src/main/res/values-hu/strings.xml	2026-12-27 11:31:57.191505152 +0100
++++ new/app/src/main/res/values-hu/strings.xml	2026-12-27 12:46:56.180775873 +0100
+@@ -1,10 +1,10 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="app_name">Müllkalender GABL</string>
++    <string name="app_name">GABL hulladékszállítási naptár</string>
+     <string name="region_bruck">Bruck an der Leitha járás</string>
+ 
+     <!-- Onboarding: Address Lookup -->
+-    <string name="address_title">Müllkalender – Bruck an der Leitha</string>
++    <string name="address_title">GABL hulladékszállítási naptár</string>
+     <string name="address_subtitle">Keresse meg utcáját vagy települését a hulladéknaptár megtekintéséhez</string>
+     <string name="address_add_title">Cím hozzáadása</string>
+     <string name="address_search_placeholder">Utca, településrész vagy község keresése…</string>
+@@ -14,7 +14,9 @@
+     <!-- Onboarding / Edit: Waste Types -->
+     <string name="waste_title">Hulladéktípusok kiválasztása</string>
+     <string name="waste_subtitle">Válassza ki a kategóriákat és a szállítási gyakoriságot (%1$s)</string>
+-    <string name="waste_ambiguous_route">Válassza ki a szállítási körzetet (utcalista alapján):</string>
++    <string name="waste_ambiguous_route">Az Ön utcájához a GABL naptárában nincs egyértelmű szállítási körzet. Válassza ki a szokásos szállítási napot, vagy érdeklődjön a GABL-nál (www.gabl.gv.at).</string>
++    <string name="waste_route_unknown">Még nem tudom</string>
++    <string name="route_missing_notice">Válassza ki a szállítási körzetet ehhez: %1$s. Addig ezek az időpontok hiányoznak a naptárból és az emlékeztetőkből.</string>
+     <string name="btn_finish_setup">Beállítás befejezése</string>
+     <string name="btn_save_changes">Módosítások mentése</string>
+ 
+@@ -54,6 +56,10 @@
+     <string name="settings_manage_waste_subtitle">és gyakoriság (%1$d kiválasztva)</string>
+ 
+     <string name="settings_reminders_header">Emlékeztetők</string>
++    <string name="settings_reminders_for">Cím: %1$s</string>
++    <string name="settings_reminders_per_address_hint">Minden címnek saját emlékeztetői vannak. Egy másik cím módosításához válassza ki azt a fenti listában.</string>
++    <string name="settings_no_reminders">Nincs emlékeztető</string>
++    <string name="settings_reminder_summary_weekly">Hetente: %1$s, %2$s</string>
+     <string name="settings_reminder_master">Emlékeztető értesítések</string>
+     <string name="settings_per_pickup_title">Tervezett szállítás előtt</string>
+     <string name="settings_remind_me">Emlékeztetés</string>
+@@ -66,10 +72,12 @@
+     <string name="settings_weekly_day">A hét napja</string>
+ 
+     <string name="btn_setup_reminder">Emlékeztető beállítása</string>
+-    <string name="btn_remove_all_reminders">Összes emlékeztető törlése</string>
+-    <string name="reminder_saved_confirmation">Az emlékeztetők mentve és ütemezve.</string>
+-    <string name="reminder_disabled_confirmation">Az emlékeztetők kikapcsolva.</string>
+-    <string name="reminders_removed_confirmation">Minden emlékeztető törölve és kikapcsolva.</string>
++    <string name="btn_remove_reminders">Emlékeztetők törlése ennél a címnél</string>
++    <string name="reminder_saved_confirmation">Emlékeztetők mentve: %1$s</string>
++    <string name="reminder_saved_inexact">Az emlékeztetők mentve, de késhetnek. A pontos érkezéshez engedélyezze a pontos ébresztéseket.</string>
++    <string name="reminder_same_day_too_late">A kukáknak 06:00-ig kint kell lenniük, ezért az aznapi emlékeztetőnek korábbinak kell lennie.</string>
++    <string name="reminder_disabled_confirmation">Emlékeztetők kikapcsolva: %1$s</string>
++    <string name="reminders_removed_confirmation">Emlékeztetők törölve: %1$s</string>
+     <string name="reminder_select_at_least_one_mode">Kapcsoljon be legalább egy emlékeztetőtípust.</string>
+     <string name="notification_permission_denied">Az értesítések le vannak tiltva. Engedélyezze őket az alkalmazás beállításaiban.</string>
+     <string name="btn_open_settings">Beállítások megnyitása</string>
+@@ -85,6 +93,9 @@
+     <string name="lang_sk">Slovenčina</string>
+     <string name="lang_hu">Magyar</string>
+ 
++    <string name="settings_more_info_header">További információk</string>
++    <string name="settings_gabl_website">A GABL weboldalának megnyitása</string>
++
+     <!-- Notifications -->
+     <string name="notif_channel_pickup_name">Szállítási emlékeztetők</string>
+     <string name="notif_channel_pickup_desc">Emlékeztetők a tervezett hulladékszállítások előtt</string>
+diff -ruN orig/app/src/main/res/values-night/themes.xml new/app/src/main/res/values-night/themes.xml
+--- orig/app/src/main/res/values-night/themes.xml	2026-12-27 13:17:05.712530354 +0100
++++ new/app/src/main/res/values-night/themes.xml	2026-12-27 13:17:05.716380732 +0100
+@@ -1,6 +1,5 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <color name="splash_bg_dark">#101411</color>
+     <style name="Theme.GablCalendar" parent="android:Theme.Material.NoActionBar">
+         <item name="android:windowBackground">@color/splash_bg_dark</item>
+     </style>
+diff -ruN orig/app/src/main/res/values-sk/strings.xml new/app/src/main/res/values-sk/strings.xml
+--- orig/app/src/main/res/values-sk/strings.xml	2026-12-27 11:31:57.192343815 +0100
++++ new/app/src/main/res/values-sk/strings.xml	2026-12-27 12:46:56.180600198 +0100
+@@ -1,10 +1,10 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="app_name">Müllkalender GABL</string>
++    <string name="app_name">Kalendár odvozu odpadu GABL</string>
+     <string name="region_bruck">Okres Bruck an der Leitha</string>
+ 
+     <!-- Onboarding: Address Lookup -->
+-    <string name="address_title">Müllkalender – Bruck an der Leitha</string>
++    <string name="address_title">Kalendár odvozu odpadu GABL</string>
+     <string name="address_subtitle">Nájdite svoju ulicu alebo obec pre zobrazenie kalendára odvozu odpadu</string>
+     <string name="address_add_title">Pridať adresu</string>
+     <string name="address_search_placeholder">Hľadať ulicu, časť alebo obec…</string>
+@@ -14,7 +14,9 @@
+     <!-- Onboarding / Edit: Waste Types -->
+     <string name="waste_title">Výber druhov odpadu</string>
+     <string name="waste_subtitle">Vyberte kategórie a intervaly odvozu pre %1$s</string>
+-    <string name="waste_ambiguous_route">Vyberte oblasť odvozu (podľa zoznamu ulíc):</string>
++    <string name="waste_ambiguous_route">Vaša ulica nemá v kalendári GABL jednoznačnú oblasť odvozu. Vyberte svoj zvyčajný deň odvozu alebo sa opýtajte v GABL (www.gabl.gv.at).</string>
++    <string name="waste_route_unknown">Zatiaľ neviem</string>
++    <string name="route_missing_notice">Vyberte oblasť odvozu pre: %1$s. Dovtedy tieto termíny v kalendári a pripomienkach chýbajú.</string>
+     <string name="btn_finish_setup">Dokončiť nastavenie</string>
+     <string name="btn_save_changes">Uložiť zmeny</string>
+ 
+@@ -54,6 +56,10 @@
+     <string name="settings_manage_waste_subtitle">a intervaly (%1$d vybraných)</string>
+ 
+     <string name="settings_reminders_header">Pripomienky</string>
++    <string name="settings_reminders_for">Adresa: %1$s</string>
++    <string name="settings_reminders_per_address_hint">Každá adresa má vlastné pripomienky. Ak chcete zmeniť inú, vyberte ju v zozname vyššie.</string>
++    <string name="settings_no_reminders">Bez pripomienok</string>
++    <string name="settings_reminder_summary_weekly">Týždenne: %1$s, %2$s</string>
+     <string name="settings_reminder_master">Upozornenia na odvoz</string>
+     <string name="settings_per_pickup_title">Pred plánovaným odvozom</string>
+     <string name="settings_remind_me">Pripomenúť</string>
+@@ -66,10 +72,12 @@
+     <string name="settings_weekly_day">Deň v týždni</string>
+ 
+     <string name="btn_setup_reminder">Nastaviť pripomienku</string>
+-    <string name="btn_remove_all_reminders">Odstrániť všetky pripomienky</string>
+-    <string name="reminder_saved_confirmation">Pripomienky boli uložené a naplánované.</string>
+-    <string name="reminder_disabled_confirmation">Pripomienky boli vypnuté.</string>
+-    <string name="reminders_removed_confirmation">Všetky pripomienky boli vymazané a vypnuté.</string>
++    <string name="btn_remove_reminders">Odstrániť pripomienky pre túto adresu</string>
++    <string name="reminder_saved_confirmation">Pripomienky uložené: %1$s</string>
++    <string name="reminder_saved_inexact">Pripomienky boli uložené, môžu však prísť neskoro. Ak ich chcete dostávať načas, povoľte presné budíky.</string>
++    <string name="reminder_same_day_too_late">Nádoby musia byť vonku do 06:00, preto musí pripomienka v ten istý deň prísť skôr.</string>
++    <string name="reminder_disabled_confirmation">Pripomienky vypnuté: %1$s</string>
++    <string name="reminders_removed_confirmation">Pripomienky odstránené: %1$s</string>
+     <string name="reminder_select_at_least_one_mode">Zapnite aspoň jeden typ pripomienky.</string>
+     <string name="notification_permission_denied">Upozornenia sú zablokované. Povoľte ich v nastaveniach aplikácie.</string>
+     <string name="btn_open_settings">Otvoriť nastavenia</string>
+@@ -85,6 +93,9 @@
+     <string name="lang_sk">Slovenčina</string>
+     <string name="lang_hu">Magyar</string>
+ 
++    <string name="settings_more_info_header">Ďalšie informácie</string>
++    <string name="settings_gabl_website">Otvoriť webovú stránku GABL</string>
++
+     <!-- Notifications -->
+     <string name="notif_channel_pickup_name">Pripomienky odvozu</string>
+     <string name="notif_channel_pickup_desc">Pripomienky pred plánovaným odvozom odpadu</string>
+diff -ruN orig/app/src/test/java/at/gabl/calendar/CurrentDateTest.kt new/app/src/test/java/at/gabl/calendar/CurrentDateTest.kt
+--- orig/app/src/test/java/at/gabl/calendar/CurrentDateTest.kt	1970-01-01 01:00:00.000000000 +0100
++++ new/app/src/test/java/at/gabl/calendar/CurrentDateTest.kt	2026-12-27 11:31:57.300973723 +0100
+@@ -0,0 +1,22 @@
++package at.gabl.calendar
++
++import at.gabl.calendar.domain.currentDateFlow
++import kotlinx.coroutines.flow.take
++import kotlinx.coroutines.flow.toList
++import kotlinx.coroutines.test.runTest
++import org.junit.Assert.assertEquals
++import org.junit.Test
++import java.time.LocalDate
++
++class CurrentDateTest {
++
++    @Test
++    fun `emits the new date when the day changes`() = runTest {
++        val monday = LocalDate.of(2027, 1, 11)
++        val clock = listOf(monday, monday, monday.plusDays(1)).iterator()
++
++        val dates = currentDateFlow(pollIntervalMillis = 1) { clock.next() }.take(2).toList()
++
++        assertEquals(listOf(monday, monday.plusDays(1)), dates)
++    }
++}
+diff -ruN orig/app/src/test/java/at/gabl/calendar/ReminderCalculatorTest.kt new/app/src/test/java/at/gabl/calendar/ReminderCalculatorTest.kt
+--- orig/app/src/test/java/at/gabl/calendar/ReminderCalculatorTest.kt	2026-12-27 11:31:57.201034102 +0100
++++ new/app/src/test/java/at/gabl/calendar/ReminderCalculatorTest.kt	2026-12-27 12:39:10.671930941 +0100
+@@ -1,18 +1,24 @@
+ package at.gabl.calendar
+ 
++import at.gabl.calendar.data.model.I18nText
+ import at.gabl.calendar.data.model.ReminderConfig
+ import at.gabl.calendar.data.model.SavedAddressConfig
++import at.gabl.calendar.domain.PickupOccurrence
++import at.gabl.calendar.domain.ResolvedSchedule
+ import at.gabl.calendar.domain.ScheduleResolver
+ import at.gabl.calendar.notifications.AddressSchedulePair
+ import at.gabl.calendar.notifications.ReminderCalculator
++import at.gabl.calendar.notifications.ScheduledPerPickupTrigger
+ import kotlinx.coroutines.test.runTest
+ import org.junit.Assert.assertEquals
+ import org.junit.Assert.assertNotNull
++import org.junit.Assert.assertNull
+ import org.junit.Assert.assertTrue
+ import org.junit.Test
+ import java.time.DayOfWeek
+ import java.time.LocalDate
+ import java.time.LocalTime
++import java.time.YearMonth
+ import java.time.ZonedDateTime
+ 
+ class ReminderCalculatorTest {
+@@ -53,8 +59,7 @@
+ 
+         val trigger = ReminderCalculator.computeNextPerPickupTrigger(
+             now = now,
+-            config = reminderConfig,
+-            schedules = listOf(AddressSchedulePair(configAddr, schedule))
++            schedules = listOf(AddressSchedulePair(configAddr.copy(reminderConfig = reminderConfig), schedule))
+         )
+ 
+         assertNotNull(trigger)
+@@ -63,7 +68,7 @@
+             ZonedDateTime.of(LocalDate.of(2026, 1, 12), LocalTime.of(18, 30), ReminderCalculator.VIENNA_ZONE),
+             trigger.triggerAt
+         )
+-        val bodyDe = ReminderCalculator.formatPerPickupBody(trigger.itemsByAddress, "de")
++        val bodyDe = ReminderCalculator.formatPerPickupBody(trigger.itemsByAddress, "de", totalAddressCount = 1)
+         assertTrue(bodyDe.contains("Restmüll"))
+         assertTrue(bodyDe.contains("Biotonne"))
+     }
+@@ -126,4 +131,144 @@
+         assertTrue("Expected multi-address labels in weekly summary", formattedEn.contains("Berg"))
+         assertTrue("Expected multi-address labels in weekly summary", formattedEn.contains("Au am Leithaberge"))
+     }
++
++    // Pickups on two consecutive Mondays and one Tuesday, bins out by 06:00
++    private val monday = LocalDate.of(2027, 1, 11)
++
++    private fun schedules(
++        vararg dates: LocalDate,
++        reminders: ReminderConfig = dayBefore,
++        id: String = "1"
++    ): List<AddressSchedulePair> {
++        val occurrences = dates.map {
++            PickupOccurrence(it, "RM", I18nText("Restmüll"), "#000000", "pickup", "RM", "RM", "06:00", null)
++        }
++        val schedule = ResolvedSchedule(
++            occurrences = occurrences,
++            occurrencesByDate = occurrences.groupBy { it.date },
++            activeCategories = emptyList(),
++            minYearMonth = YearMonth.of(2027, 1),
++            maxYearMonth = YearMonth.of(2027, 12)
++        )
++        val address = SavedAddressConfig(id, "m", "M", "a$id", "Street $id", "M", reminderConfig = reminders)
++        return listOf(AddressSchedulePair(address, schedule))
++    }
++
++    private fun at(date: LocalDate, hour: Int, minute: Int): ZonedDateTime =
++        date.atTime(hour, minute).atZone(ReminderCalculator.VIENNA_ZONE)
++
++    private val dayBefore = ReminderConfig(enabled = true, perPickupEnabled = true, daysBefore = 1)
++
++    @Test
++    fun `same-day reminders always fire before bins have to be out`() {
++        // An already saved config with the evening default is corrected as well
++        val trigger = ReminderCalculator.computeNextPerPickupTrigger(
++            now = at(monday.minusDays(2), 12, 0),
++            schedules = schedules(monday, reminders = dayBefore.copy(daysBefore = 0))
++        )
++        assertEquals(at(monday, 5, 30), trigger!!.triggerAt)
++
++        val sameDay = dayBefore.withDaysBefore(0)
++        assertEquals(LocalTime.of(5, 30), sameDay.perPickupTime)
++        assertEquals(LocalTime.of(18, 30), sameDay.withDaysBefore(1).perPickupTime)
++        assertEquals(LocalTime.of(4, 45), sameDay.copy(perPickupHour = 4, perPickupMinute = 45).normalized().perPickupTime)
++        assertEquals(LocalTime.of(5, 30), sameDay.copy(perPickupHour = 6, perPickupMinute = 0).normalized().perPickupTime)
++    }
++
++    @Test
++    fun `a missed reminder is caught up once and dropped after the pickup`() {
++        val pairs = schedules(monday, monday.plusDays(7))
++        val lastSync = at(monday.minusDays(1), 12, 0)
++        fun due(after: ZonedDateTime, now: ZonedDateTime) =
++            ReminderCalculator.findDuePerPickupTriggers(after, now, pairs).map { it.pickupDate }
++
++        assertEquals(emptyList<LocalDate>(), due(lastSync, at(monday.minusDays(1), 18, 29)))
++        assertEquals(listOf(monday), due(lastSync, at(monday.minusDays(1), 18, 30)))
++        // Phone was off at 18:30
++        assertEquals(listOf(monday), due(lastSync, at(monday.minusDays(1), 22, 0)))
++        // Already handled at 18:30, so it is not repeated
++        assertEquals(emptyList<LocalDate>(), due(at(monday.minusDays(1), 18, 30), at(monday.minusDays(1), 22, 0)))
++        // Too late to be useful
++        assertEquals(emptyList<LocalDate>(), due(lastSync, at(monday, 9, 0)))
++    }
++
++    @Test
++    fun `reminders for two pickup days due together are both kept`() {
++        val due = ReminderCalculator.findDuePerPickupTriggers(
++            after = at(monday.minusDays(3), 12, 0),
++            now = at(monday.minusDays(1), 20, 0),
++            schedules = schedules(monday, monday.plusDays(1), reminders = dayBefore.copy(daysBefore = 2))
++        )
++        assertEquals(listOf(monday, monday.plusDays(1)), due.map { it.pickupDate })
++    }
++
++    @Test
++    fun `weekly summary is caught up once and covers the week after it`() {
++        val weekly = ReminderConfig(
++            enabled = true,
++            weeklySummaryEnabled = true,
++            weeklyDayOfWeekIso = DayOfWeek.MONDAY.value
++        )
++        val lastSync = at(monday.minusDays(1), 12, 0)
++        assertNull(ReminderCalculator.findDueWeeklyTrigger(lastSync, at(monday, 17, 59), weekly))
++        val due = ReminderCalculator.findDueWeeklyTrigger(lastSync, at(monday.plusDays(1), 9, 0), weekly)
++        assertEquals(at(monday, 18, 0), due)
++        assertNull(ReminderCalculator.findDueWeeklyTrigger(due!!, at(monday.plusDays(1), 9, 0), weekly))
++
++        val pairs = schedules(monday, monday.plusDays(1), monday.plusDays(7))
++        fun datesAt(now: ZonedDateTime) = ReminderCalculator
++            .buildWeeklySummaryPayload(due.toLocalDate().plusDays(1), pairs, now).entries.map { it.date }
++
++        // This morning's pickup is over; next Monday's is before the next summary
++        assertEquals(listOf(monday.plusDays(1), monday.plusDays(7)), datesAt(at(monday, 18, 0)))
++        // Delivered late: Tuesday's pickup is over too
++        assertEquals(listOf(monday.plusDays(7)), datesAt(at(monday.plusDays(1), 9, 0)))
++    }
++
++    @Test
++    fun `each address is reminded with its own settings`() {
++        val evening = schedules(monday, id = "1")
++        val twoDays = schedules(monday, reminders = dayBefore.copy(daysBefore = 2, perPickupHour = 9, perPickupMinute = 0), id = "2")
++        val off = schedules(monday, reminders = dayBefore.disabled(), id = "3")
++        val all = evening + twoDays + off
++        fun addresses(trigger: ScheduledPerPickupTrigger?) = trigger!!.itemsByAddress.map { it.first.id }
++
++        val first = ReminderCalculator.computeNextPerPickupTrigger(at(monday.minusDays(5), 12, 0), all)
++        assertEquals(at(monday.minusDays(2), 9, 0), first!!.triggerAt)
++        assertEquals(listOf("2"), addresses(first))
++        val second = ReminderCalculator.computeNextPerPickupTrigger(first.triggerAt, all)
++        assertEquals(at(monday.minusDays(1), 18, 30), second!!.triggerAt)
++        assertEquals(listOf("1"), addresses(second))
++        assertNull(ReminderCalculator.computeNextPerPickupTrigger(second.triggerAt, all))
++
++        // The notification names the address even though only one is due
++        val body = ReminderCalculator.formatPerPickupBody(second.itemsByAddress, "de", totalAddressCount = 3)
++        assertEquals("Street 1: Restmüll", body)
++    }
++
++    @Test
++    fun `addresses with the same settings share one reminder`() {
++        val due = ReminderCalculator.findDuePerPickupTriggers(
++            after = at(monday.minusDays(1), 12, 0),
++            now = at(monday.minusDays(1), 18, 30),
++            schedules = schedules(monday, id = "1") + schedules(monday, id = "2")
++        )
++        assertEquals(1, due.size)
++        assertEquals(listOf("1", "2"), due.single().itemsByAddress.map { it.first.id })
++    }
++
++    @Test
++    fun `weekly summaries follow the day of each address`() {
++        val weekly = ReminderConfig(enabled = true, weeklySummaryEnabled = true)
++        val sunday = monday.minusDays(1)
++        val all = schedules(monday, reminders = weekly, id = "1") +
++            schedules(monday, reminders = weekly.copy(weeklyDayOfWeekIso = DayOfWeek.SATURDAY.value), id = "2") +
++            schedules(monday, id = "3")
++
++        assertEquals(at(sunday.minusDays(1), 18, 0), ReminderCalculator.computeNextWeeklyTrigger(at(sunday.minusDays(1), 12, 0), all))
++        assertEquals(at(sunday, 18, 0), ReminderCalculator.computeNextWeeklyTrigger(at(sunday.minusDays(1), 18, 0), all))
++
++        val due = ReminderCalculator.findDueWeeklySummaries(at(sunday, 12, 0), at(sunday, 18, 0), all)
++        assertEquals(listOf("1"), due.single().entries.map { it.address.id })
++    }
+ }
+diff -ruN orig/app/src/test/java/at/gabl/calendar/ScheduleResolverTest.kt new/app/src/test/java/at/gabl/calendar/ScheduleResolverTest.kt
+--- orig/app/src/test/java/at/gabl/calendar/ScheduleResolverTest.kt	2026-12-27 11:31:57.201126795 +0100
++++ new/app/src/test/java/at/gabl/calendar/ScheduleResolverTest.kt	2026-12-27 11:52:43.163147558 +0100
+@@ -7,8 +7,10 @@
+ import org.junit.Assert.assertEquals
+ import org.junit.Assert.assertFalse
+ import org.junit.Assert.assertNotEquals
++import org.junit.Assert.assertNull
+ import org.junit.Assert.assertTrue
+ import org.junit.Test
++import java.time.DayOfWeek
+ import java.time.LocalDate
+ 
+ class ScheduleResolverTest {
+@@ -155,4 +157,83 @@
+         val scheduleWithWsz = repository.resolveSchedule(configWithWsz)
+         assertTrue(scheduleWithWsz.occurrences.any { it.categoryId == "WSZ" && it.date >= LocalDate.of(2026, 1, 1) })
+     }
++
++    @Test
++    fun `Hainburg streets without an assigned route need a choice instead of a guess`() = runTest {
++        val hainburg = repository.getDataset().calendars.first { it.id == "hainburg-an-der-donau-2026" }
++        val rm = hainburg.categories.first { it.id == "RM" }
++        val unassigned = hainburg.addresses.filter { it.groups["RM"] == null }
++        assertEquals(8, unassigned.size)
++
++        for (addr in unassigned) {
++            val selections = ScheduleResolver.buildDefaultSelections(hainburg, addr)
++            assertNull("Route must not be preselected for ${addr.label}", selections.getValue("RM").selectedCandidateGroupId)
++            assertTrue(ScheduleResolver.isRouteMissing(rm, addr, selections["RM"]))
++
++            val config = SavedAddressConfig(
++                id = addr.id,
++                municipalityId = hainburg.municipalityId,
++                municipalityName = hainburg.municipality,
++                addressId = addr.id,
++                addressLabel = addr.label,
++                locality = addr.locality,
++                categorySelections = selections
++            )
++            val unresolved = repository.resolveSchedule(config)
++            assertTrue(unresolved.occurrences.none { it.categoryId == "RM" })
++            assertEquals(listOf("RM"), unresolved.categoriesMissingRoute.map { it.id })
++
++            val route = ScheduleResolver.routeCandidates(rm, addr).last()
++            val chosen = selections.getValue("RM").copy(selectedCandidateGroupId = route)
++            val resolved = repository.resolveSchedule(config.copy(categorySelections = selections + ("RM" to chosen)))
++            assertTrue(resolved.categoriesMissingRoute.isEmpty())
++            assertEquals(setOf(route), resolved.occurrences.filter { it.categoryId == "RM" }.map { it.groupId }.toSet())
++        }
++    }
++
++    @Test
++    fun `every other address resolves without asking for a route`() = runTest {
++        for (cal in repository.getDataset().calendars) {
++            for (addr in cal.addresses) {
++                val selections = ScheduleResolver.buildDefaultSelections(cal, addr)
++                val missing = cal.categories.filter {
++                    selections.getValue(it.id).enabled && ScheduleResolver.isRouteMissing(it, addr, selections[it.id])
++                }
++                val expected = cal.municipalityId == "hainburg-an-der-donau" && addr.groups["RM"] == null
++                assertEquals("${cal.id}/${addr.id}", if (expected) listOf("RM") else emptyList<String>(), missing.map { it.id })
++            }
++        }
++    }
++
++    @Test
++    fun `answering that the route is unknown allows saving but keeps the notice`() = runTest {
++        val hainburg = repository.getDataset().calendars.first { it.id == "hainburg-an-der-donau-2027" }
++        val rm = hainburg.categories.first { it.id == "RM" }
++        val addr = hainburg.addresses.first { it.label == "Am Stein" }
++        val unanswered = ScheduleResolver.buildDefaultSelections(hainburg, addr).getValue("RM")
++        assertTrue(ScheduleResolver.needsRouteAnswer(rm, addr, unanswered))
++
++        val unknown = unanswered.copy(isRouteUnknown = true)
++        assertFalse(ScheduleResolver.needsRouteAnswer(rm, addr, unknown))
++        assertTrue(ScheduleResolver.isRouteMissing(rm, addr, unknown))
++
++        val chosen = unanswered.copy(selectedCandidateGroupId = "RM_C")
++        assertFalse(ScheduleResolver.needsRouteAnswer(rm, addr, chosen))
++        assertFalse(ScheduleResolver.isRouteMissing(rm, addr, chosen))
++    }
++
++    @Test
++    fun `every weekday code in the dataset maps to a collection day`() = runTest {
++        val groups = repository.getDataset().calendars.flatMap { it.categories }.flatMap { it.groups }
++        for (group in groups) {
++            assertEquals(group.id, group.nominalWeekday == null, group.collectionDay == null)
++        }
++        val hainburgRoutes = repository.getDataset().calendars
++            .first { it.id == "hainburg-an-der-donau-2027" }
++            .categories.first { it.id == "RM" }.groups.associate { it.id to it.collectionDay }
++        assertEquals(DayOfWeek.MONDAY, hainburgRoutes["RM_A"])
++        assertEquals(DayOfWeek.WEDNESDAY, hainburgRoutes["RM_B"])
++        assertEquals(DayOfWeek.THURSDAY, hainburgRoutes["RM_C"])
++        assertEquals(DayOfWeek.FRIDAY, hainburgRoutes["RM_D"])
++    }
+ }
+diff -ruN orig/app/src/test/java/at/gabl/calendar/StringResourcesCompletenessTest.kt new/app/src/test/java/at/gabl/calendar/StringResourcesCompletenessTest.kt
+--- orig/app/src/test/java/at/gabl/calendar/StringResourcesCompletenessTest.kt	2026-12-27 11:31:57.201186020 +0100
++++ new/app/src/test/java/at/gabl/calendar/StringResourcesCompletenessTest.kt	2026-12-27 12:46:56.181039880 +0100
+@@ -11,8 +11,6 @@
+ class StringResourcesCompletenessTest {
+ 
+     private val allowedIdenticalInGermanAndEnglish = setOf(
+-        "app_name",
+-        "address_title",
+         "next_pickup_date",
+         "theme_system",
+         "lang_de",
+diff -ruN orig/app/src/test/java/at/gabl/calendar/UserPreferencesStateTest.kt new/app/src/test/java/at/gabl/calendar/UserPreferencesStateTest.kt
+--- orig/app/src/test/java/at/gabl/calendar/UserPreferencesStateTest.kt	1970-01-01 01:00:00.000000000 +0100
++++ new/app/src/test/java/at/gabl/calendar/UserPreferencesStateTest.kt	2026-12-27 12:39:10.671993226 +0100
+@@ -0,0 +1,58 @@
++package at.gabl.calendar
++
++import at.gabl.calendar.data.model.CategorySelection
++import at.gabl.calendar.data.model.ReminderConfig
++import at.gabl.calendar.data.model.SavedAddressConfig
++import at.gabl.calendar.data.model.UserPreferencesState
++import kotlinx.serialization.encodeToString
++import kotlinx.serialization.json.Json
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Test
++
++class UserPreferencesStateTest {
++
++    private val json = Json {
++        ignoreUnknownKeys = true
++        encodeDefaults = true
++    }
++    private val evening = ReminderConfig(enabled = true, perPickupEnabled = true)
++
++    private fun address(id: String) = SavedAddressConfig(id, "m", "M", "a$id", "Street $id", "M")
++
++    @Test
++    fun `reminders saved by an older version move to every address`() {
++        val oldJson = """
++            {"savedAddresses":[
++              {"id":"1","municipalityId":"m","municipalityName":"M","addressId":"a","addressLabel":"A","locality":"M"},
++              {"id":"2","municipalityId":"m","municipalityName":"M","addressId":"b","addressLabel":"B","locality":"M"}],
++             "activeAddressId":"1",
++             "reminderConfig":{"enabled":true,"perPickupEnabled":true,"daysBefore":2,"perPickupHour":19}}
++        """
++        val migrated = json.decodeFromString<UserPreferencesState>(oldJson).withRemindersPerAddress()
++        val expected = evening.copy(daysBefore = 2, perPickupHour = 19)
++        assertEquals(listOf(expected, expected), migrated.savedAddresses.map { it.reminders })
++
++        // Changing one address, saving and loading again leaves the other alone
++        val changed = migrated.withReminders("1", expected.disabled())
++        val reloaded = json.decodeFromString<UserPreferencesState>(json.encodeToString(changed)).withRemindersPerAddress()
++        assertEquals(changed, reloaded)
++        assertEquals(listOf(false, true), reloaded.savedAddresses.map { it.reminders.enabled })
++
++        // A new address starts without reminders
++        assertFalse(reloaded.withAddress(address("3")).savedAddresses.last().reminders.enabled)
++    }
++
++    @Test
++    fun `changing the waste types of an address keeps its reminders`() {
++        val state = UserPreferencesState(savedAddresses = listOf(address("1"), address("2")))
++            .withReminders("1", evening)
++        val edited = address("1").copy(categorySelections = mapOf("RM" to CategorySelection()))
++
++        val updated = state.withAddress(edited)
++
++        assertEquals(listOf("1", "2"), updated.savedAddresses.map { it.id })
++        assertEquals(evening, updated.savedAddresses.first().reminders)
++        assertEquals(edited.categorySelections, updated.savedAddresses.first().categorySelections)
++    }
++}
+diff -ruN orig/build-release.sh new/build-release.sh
+--- orig/build-release.sh	1970-01-01 01:00:00.000000000 +0100
++++ new/build-release.sh	2026-12-27 13:09:01.459251462 +0100
+@@ -0,0 +1,39 @@
++#!/bin/bash
++# Builds the signed, obfuscated package for Google Play:  bash build-release.sh
++set -euo pipefail
++cd "$(dirname "$0")"
++
++KEYSTORE="${UPLOAD_KEYSTORE:-$HOME/gabl-upload-key.jks}"
++KEY_ALIAS="${UPLOAD_KEY_ALIAS:-upload}"
++
++# Use the same JDK as the Gradle build
++if [ -z "${JAVA_HOME:-}" ]; then
++    JAVA_HOME="$(sed -n 's/^org.gradle.java.home=//p' gradle.properties)"
++    export JAVA_HOME
++fi
++
++if [ ! -f "$KEYSTORE" ]; then
++    echo "No upload key yet. Creating one at $KEYSTORE"
++    echo "Choose a password of at least 6 characters and store it safely."
++    "$JAVA_HOME/bin/keytool" -genkeypair -v -storetype PKCS12 \
++        -keystore "$KEYSTORE" -alias "$KEY_ALIAS" \
++        -keyalg RSA -keysize 4096 -validity 10000
++    echo "IMPORTANT: back up $KEYSTORE and its password outside this computer."
++fi
++
++read -r -s -p "Upload key password: " UPLOAD_KEYSTORE_PASSWORD
++echo
++export UPLOAD_KEYSTORE="$KEYSTORE" UPLOAD_KEY_ALIAS="$KEY_ALIAS" UPLOAD_KEYSTORE_PASSWORD
++
++# Check the password now instead of at the end of the build
++if ! "$JAVA_HOME/bin/keytool" -list -keystore "$KEYSTORE" -alias "$KEY_ALIAS" \
++    -storepass:env UPLOAD_KEYSTORE_PASSWORD > /dev/null 2>&1; then
++    echo "The password or the key alias is wrong." >&2
++    exit 1
++fi
++
++sh ./gradlew testDebugUnitTest bundleRelease assembleRelease
++
++echo
++echo "For Google Play:      app/build/outputs/bundle/release/app-release.aab"
++echo "To test on a phone:   app/build/outputs/apk/release/app-release.apk"
+diff -ruN orig/gradle/libs.versions.toml new/gradle/libs.versions.toml
+--- orig/gradle/libs.versions.toml	2026-12-27 11:31:57.201795612 +0100
++++ new/gradle/libs.versions.toml	2026-12-27 13:09:01.458397762 +0100
+@@ -1,5 +1,5 @@
+ [versions]
+-agp = "8.6.1"
++agp = "8.9.1"
+ kotlin = "2.0.21"
+ coreKtx = "1.13.1"
+ lifecycle = "2.8.6"
+diff -ruN orig/gradle.properties new/gradle.properties
+--- orig/gradle.properties	2026-12-27 11:31:57.188500572 +0100
++++ new/gradle.properties	2026-12-27 13:09:01.459193628 +0100
+@@ -1,5 +1,5 @@
+ org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+-# Use installed JBR 21 so AGP 8.6 / Kotlin 2.0 build cleanly alongside newer IDE JBRs
++# Use installed JBR 21 so AGP 8.9 / Kotlin 2.0 build cleanly alongside newer IDE JBRs
+ org.gradle.java.home=/Users/guzelgimadieva/Library/Java/JavaVirtualMachines/jbr-21.0.13.1/Contents/Home
+ android.useAndroidX=true
+ kotlin.code.style=official

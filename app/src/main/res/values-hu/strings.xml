@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GABL hulladékszállítási naptár</string>
+    <string name="region_bruck">Bruck an der Leitha járás</string>
+
+    <!-- Onboarding: Address Lookup -->
+    <string name="address_title">GABL hulladékszállítási naptár</string>
+    <string name="address_subtitle">Keresse meg utcáját vagy települését a hulladéknaptár megtekintéséhez</string>
+    <string name="address_add_title">Cím hozzáadása</string>
+    <string name="address_search_placeholder">Utca, településrész vagy község keresése…</string>
+    <string name="address_no_results">Nem található megfelelő cím a Bruck an der Leitha régióban.</string>
+    <string name="btn_continue">Tovább</string>
+
+    <!-- Onboarding / Edit: Waste Types -->
+    <string name="waste_title">Hulladéktípusok kiválasztása</string>
+    <string name="waste_subtitle">Válassza ki a kategóriákat és a szállítási gyakoriságot (%1$s)</string>
+    <string name="waste_ambiguous_route">Az Ön utcájához a GABL naptárában nincs egyértelmű szállítási körzet. Válassza ki a szokásos szállítási napot, vagy érdeklődjön a GABL-nál (www.gabl.gv.at).</string>
+    <string name="waste_route_unknown">Még nem tudom</string>
+    <string name="route_missing_notice">Válassza ki a szállítási körzetet ehhez: %1$s. Addig ezek az időpontok hiányoznak a naptárból és az emlékeztetőkből.</string>
+    <string name="btn_finish_setup">Beállítás befejezése</string>
+    <string name="btn_save_changes">Módosítások mentése</string>
+
+    <!-- Calendar Screen -->
+    <string name="nav_calendar">Naptár</string>
+    <string name="nav_settings">Beállítások</string>
+    <string name="btn_today">Ma</string>
+    <string name="btn_add_address">Cím hozzáadása</string>
+    <string name="btn_switch_language">Nyelv váltása</string>
+    <string name="next_pickup_label">Következő szállítás:</string>
+    <string name="next_pickup_today">Ma, %1$s · %2$s</string>
+    <string name="next_pickup_tomorrow">Holnap, %1$s · %2$s</string>
+    <string name="next_pickup_date">%1$s · %2$s</string>
+    <string name="no_upcoming_pickups">Nincs további szállítási időpont a betöltött időszakban</string>
+
+    <!-- Date Details Bottom Sheet -->
+    <string name="put_bin_out_by">Helyezze ki a kukát %1$s-ig</string>
+    <string name="Scheduled_for_this_day">Tervezett szállítás · Kihelyezés %1$s-ig</string>
+    <string name="drop_off_open">Hulladékudvar nyitva</string>
+    <string name="next_2_scheduled_dates">Következő 2 időpont</string>
+    <string name="no_more_dates_in_calendar">Nincs további időpont a betöltött naptárban</string>
+    <string name="no_pickups_on_date">Erre a napra nincs tervezett szállítás.</string>
+    <string name="btn_close">Bezárás</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_addresses_header">Címek</string>
+    <string name="settings_address_active_badge">Aktív</string>
+    <string name="settings_add_additional_address">További cím hozzáadása</string>
+    <string name="settings_delete_address">Cím eltávolítása</string>
+    <string name="settings_delete_address_confirm_title">Eltávolítja a címet?</string>
+    <string name="settings_delete_address_confirm_body">Eltávolítja a(z) „%1$s” címet és a hozzá tartozó beállításokat?</string>
+    <string name="btn_cancel">Mégse</string>
+    <string name="btn_remove">Eltávolítás</string>
+
+    <string name="settings_waste_header">Hulladéktípusok</string>
+    <string name="settings_manage_waste">Hulladékkategóriák kezelése</string>
+    <string name="settings_manage_waste_subtitle">és gyakoriság (%1$d kiválasztva)</string>
+
+    <string name="settings_reminders_header">Emlékeztetők</string>
+    <string name="settings_reminders_for">Cím: %1$s</string>
+    <string name="settings_reminders_per_address_hint">Minden címnek saját emlékeztetői vannak. Egy másik cím módosításához válassza ki azt a fenti listában.</string>
+    <string name="settings_no_reminders">Nincs emlékeztető</string>
+    <string name="settings_reminder_summary_weekly">Hetente: %1$s, %2$s</string>
+    <string name="settings_reminder_master">Emlékeztető értesítések</string>
+    <string name="settings_per_pickup_title">Tervezett szállítás előtt</string>
+    <string name="settings_remind_me">Emlékeztetés</string>
+    <string name="settings_remind_same_day">Aznap</string>
+    <string name="settings_remind_1_day">1 nappal előtte</string>
+    <string name="settings_remind_2_days">2 nappal előtte</string>
+    <string name="settings_at_time">Időpont</string>
+
+    <string name="settings_weekly_title">Heti összesítő</string>
+    <string name="settings_weekly_day">A hét napja</string>
+
+    <string name="btn_setup_reminder">Emlékeztető beállítása</string>
+    <string name="btn_remove_reminders">Emlékeztetők törlése ennél a címnél</string>
+    <string name="reminder_saved_confirmation">Emlékeztetők mentve: %1$s</string>
+    <string name="reminder_saved_inexact">Az emlékeztetők mentve, de késhetnek. A pontos érkezéshez engedélyezze a pontos ébresztéseket.</string>
+    <string name="reminder_same_day_too_late">A kukáknak 06:00-ig kint kell lenniük, ezért az aznapi emlékeztetőnek korábbinak kell lennie.</string>
+    <string name="reminder_disabled_confirmation">Emlékeztetők kikapcsolva: %1$s</string>
+    <string name="reminders_removed_confirmation">Emlékeztetők törölve: %1$s</string>
+    <string name="reminder_select_at_least_one_mode">Kapcsoljon be legalább egy emlékeztetőtípust.</string>
+    <string name="notification_permission_denied">Az értesítések le vannak tiltva. Engedélyezze őket az alkalmazás beállításaiban.</string>
+    <string name="btn_open_settings">Beállítások megnyitása</string>
+
+    <string name="settings_appearance_header">Megjelenés</string>
+    <string name="theme_system">Rendszer</string>
+    <string name="theme_light">Világos</string>
+    <string name="theme_dark">Sötét</string>
+
+    <string name="settings_language_header">Nyelv</string>
+    <string name="lang_de">Deutsch</string>
+    <string name="lang_en">English</string>
+    <string name="lang_sk">Slovenčina</string>
+    <string name="lang_hu">Magyar</string>
+
+    <string name="settings_more_info_header">További információk</string>
+    <string name="settings_gabl_website">A GABL weboldalának megnyitása</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_pickup_name">Szállítási emlékeztetők</string>
+    <string name="notif_channel_pickup_desc">Emlékeztetők a tervezett hulladékszállítások előtt</string>
+    <string name="notif_channel_weekly_name">Heti szállítási összesítő</string>
+    <string name="notif_channel_weekly_desc">Heti áttekintés a közelgő hulladékszállításokról</string>
+    <string name="notif_pickup_title">Hulladékszállítás (%1$s)</string>
+    <string name="notif_weekly_title">E heti hulladékszállítások</string>
+</resources>

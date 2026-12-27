@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GABL Müllabfuhrkalender</string>
+    <string name="region_bruck">Bezirk Bruck an der Leitha</string>
+
+    <!-- Onboarding: Address Lookup -->
+    <string name="address_title">GABL Müllabfuhrkalender</string>
+    <string name="address_subtitle">Finden Sie Ihre Straße oder Gemeinde für Ihren Abfuhrkalender</string>
+    <string name="address_add_title">Adresse hinzufügen</string>
+    <string name="address_search_placeholder">Straße, Ort oder Gemeinde suchen…</string>
+    <string name="address_no_results">Keine passende Adresse im Bezirk Bruck an der Leitha gefunden.</string>
+    <string name="btn_continue">Weiter</string>
+
+    <!-- Onboarding / Edit: Waste Types -->
+    <string name="waste_title">Abfallarten wählen</string>
+    <string name="waste_subtitle">Kategorien und Abholintervalle für %1$s wählen</string>
+    <string name="waste_ambiguous_route">Für Ihre Straße gibt es im GABL-Kalender kein eindeutiges Abfuhrgebiet. Wählen Sie Ihren üblichen Abfuhrtag oder fragen Sie beim GABL nach (www.gabl.gv.at).</string>
+    <string name="waste_route_unknown">Weiß ich noch nicht</string>
+    <string name="route_missing_notice">Bitte Abfuhrgebiet wählen für: %1$s. Bis dahin fehlen diese Termine im Kalender und in den Erinnerungen.</string>
+    <string name="btn_finish_setup">Einrichtung abschließen</string>
+    <string name="btn_save_changes">Änderungen speichern</string>
+
+    <!-- Calendar Screen -->
+    <string name="nav_calendar">Kalender</string>
+    <string name="nav_settings">Einstellungen</string>
+    <string name="btn_today">Heute</string>
+    <string name="btn_add_address">Adresse hinzufügen</string>
+    <string name="btn_switch_language">Sprache wechseln</string>
+    <string name="next_pickup_label">Nächste Abholung:</string>
+    <string name="next_pickup_today">Heute, %1$s · %2$s</string>
+    <string name="next_pickup_tomorrow">Morgen, %1$s · %2$s</string>
+    <string name="next_pickup_date">%1$s · %2$s</string>
+    <string name="no_upcoming_pickups">Keine weiteren Termine im geladenen Zeitraum</string>
+
+    <!-- Date Details Bottom Sheet -->
+    <string name="put_bin_out_by">Behälter bis %1$s Uhr bereitstellen</string>
+    <string name="Scheduled_for_this_day">Abholung geplant · Bereitstellen bis %1$s Uhr</string>
+    <string name="drop_off_open">Wertstoffzentrum geöffnet</string>
+    <string name="next_2_scheduled_dates">Nächste 2 Termine</string>
+    <string name="no_more_dates_in_calendar">Keine weiteren Termine im geladenen Kalender</string>
+    <string name="no_pickups_on_date">Keine Abholung an diesem Tag geplant.</string>
+    <string name="btn_close">Schließen</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_addresses_header">Adressen</string>
+    <string name="settings_address_active_badge">Aktiv</string>
+    <string name="settings_add_additional_address">Weitere Adresse hinzufügen</string>
+    <string name="settings_delete_address">Adresse entfernen</string>
+    <string name="settings_delete_address_confirm_title">Adresse entfernen?</string>
+    <string name="settings_delete_address_confirm_body">„%1$s“ und die zugehörigen Einstellungen entfernen?</string>
+    <string name="btn_cancel">Abbrechen</string>
+    <string name="btn_remove">Entfernen</string>
+
+    <string name="settings_waste_header">Abfallarten</string>
+    <string name="settings_manage_waste">Abfallkategorien verwalten</string>
+    <string name="settings_manage_waste_subtitle">und Intervall (%1$d ausgewählt)</string>
+
+    <string name="settings_reminders_header">Erinnerungen</string>
+    <string name="settings_reminders_for">Adresse: %1$s</string>
+    <string name="settings_reminders_per_address_hint">Jede Adresse hat eigene Erinnerungen. Um eine andere zu ändern, wählen Sie sie oben in der Liste aus.</string>
+    <string name="settings_no_reminders">Keine Erinnerungen</string>
+    <string name="settings_reminder_summary_weekly">Wöchentlich: %1$s, %2$s</string>
+    <string name="settings_reminder_master">Erinnerungsbenachrichtigungen</string>
+    <string name="settings_per_pickup_title">Vor jeder Abholung</string>
+    <string name="settings_remind_me">Erinnern</string>
+    <string name="settings_remind_same_day">Am selben Tag</string>
+    <string name="settings_remind_1_day">1 Tag vorher</string>
+    <string name="settings_remind_2_days">2 Tage vorher</string>
+    <string name="settings_at_time">Um</string>
+
+    <string name="settings_weekly_title">Wochenübersicht</string>
+    <string name="settings_weekly_day">Wochentag</string>
+
+    <string name="btn_setup_reminder">Erinnerung einrichten</string>
+    <string name="btn_remove_reminders">Erinnerungen für diese Adresse löschen</string>
+    <string name="reminder_saved_confirmation">Erinnerungen gespeichert: %1$s</string>
+    <string name="reminder_saved_inexact">Erinnerungen gespeichert, sie können aber verspätet kommen. Für pünktliche Erinnerungen bitte exakte Wecker erlauben.</string>
+    <string name="reminder_same_day_too_late">Die Tonnen müssen bis 06:00 Uhr draußen sein, daher muss eine Erinnerung am selben Tag früher kommen.</string>
+    <string name="reminder_disabled_confirmation">Erinnerungen deaktiviert: %1$s</string>
+    <string name="reminders_removed_confirmation">Erinnerungen gelöscht: %1$s</string>
+    <string name="reminder_select_at_least_one_mode">Bitte mindestens eine Erinnerungsart aktivieren.</string>
+    <string name="notification_permission_denied">Benachrichtigungen sind blockiert. Bitte in den App-Einstellungen erlauben.</string>
+    <string name="btn_open_settings">Einstellungen öffnen</string>
+
+    <string name="settings_appearance_header">Erscheinungsbild</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Hell</string>
+    <string name="theme_dark">Dunkel</string>
+
+    <string name="settings_language_header">Sprache</string>
+    <string name="lang_de">Deutsch</string>
+    <string name="lang_en">English</string>
+    <string name="lang_sk">Slovenčina</string>
+    <string name="lang_hu">Magyar</string>
+
+    <string name="settings_more_info_header">Weitere Informationen</string>
+    <string name="settings_gabl_website">GABL-Website öffnen</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_pickup_name">Abhol-Erinnerungen</string>
+    <string name="notif_channel_pickup_desc">Erinnerungen vor geplanten Müllabfuhren</string>
+    <string name="notif_channel_weekly_name">Wöchentliche Übersicht</string>
+    <string name="notif_channel_weekly_desc">Wöchentliche Vorschau der kommenden Müllabfuhren</string>
+    <string name="notif_pickup_title">Müllabfuhr (%1$s)</string>
+    <string name="notif_weekly_title">Müllabfuhr diese Woche</string>
+</resources>

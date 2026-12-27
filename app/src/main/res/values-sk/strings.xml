@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kalendár odvozu odpadu GABL</string>
+    <string name="region_bruck">Okres Bruck an der Leitha</string>
+
+    <!-- Onboarding: Address Lookup -->
+    <string name="address_title">Kalendár odvozu odpadu GABL</string>
+    <string name="address_subtitle">Nájdite svoju ulicu alebo obec pre zobrazenie kalendára odvozu odpadu</string>
+    <string name="address_add_title">Pridať adresu</string>
+    <string name="address_search_placeholder">Hľadať ulicu, časť alebo obec…</string>
+    <string name="address_no_results">V regióne Bruck an der Leitha sa nenašla žiadna zodpovedajúca adresa.</string>
+    <string name="btn_continue">Pokračovať</string>
+
+    <!-- Onboarding / Edit: Waste Types -->
+    <string name="waste_title">Výber druhov odpadu</string>
+    <string name="waste_subtitle">Vyberte kategórie a intervaly odvozu pre %1$s</string>
+    <string name="waste_ambiguous_route">Vaša ulica nemá v kalendári GABL jednoznačnú oblasť odvozu. Vyberte svoj zvyčajný deň odvozu alebo sa opýtajte v GABL (www.gabl.gv.at).</string>
+    <string name="waste_route_unknown">Zatiaľ neviem</string>
+    <string name="route_missing_notice">Vyberte oblasť odvozu pre: %1$s. Dovtedy tieto termíny v kalendári a pripomienkach chýbajú.</string>
+    <string name="btn_finish_setup">Dokončiť nastavenie</string>
+    <string name="btn_save_changes">Uložiť zmeny</string>
+
+    <!-- Calendar Screen -->
+    <string name="nav_calendar">Kalendár</string>
+    <string name="nav_settings">Nastavenia</string>
+    <string name="btn_today">Dnes</string>
+    <string name="btn_add_address">Pridať adresu</string>
+    <string name="btn_switch_language">Zmeniť jazyk</string>
+    <string name="next_pickup_label">Najbližší odvoz:</string>
+    <string name="next_pickup_today">Dnes, %1$s · %2$s</string>
+    <string name="next_pickup_tomorrow">Zajtra, %1$s · %2$s</string>
+    <string name="next_pickup_date">%1$s · %2$s</string>
+    <string name="no_upcoming_pickups">V načítanom období nie sú žiadne ďalšie termíny</string>
+
+    <!-- Date Details Bottom Sheet -->
+    <string name="put_bin_out_by">Nádobu vyložte do %1$s</string>
+    <string name="Scheduled_for_this_day">Plánovaný odvoz · Vyložte nádobu do %1$s</string>
+    <string name="drop_off_open">Zberný dvor otvorený</string>
+    <string name="next_2_scheduled_dates">Ďalšie 2 termíny</string>
+    <string name="no_more_dates_in_calendar">Žiadne ďalšie termíny v načítanom kalendári</string>
+    <string name="no_pickups_on_date">Na tento deň nie je naplánovaný žiadny odvoz.</string>
+    <string name="btn_close">Zavrieť</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_addresses_header">Adresy</string>
+    <string name="settings_address_active_badge">Aktívna</string>
+    <string name="settings_add_additional_address">Pridať ďalšiu adresu</string>
+    <string name="settings_delete_address">Odstrániť adresu</string>
+    <string name="settings_delete_address_confirm_title">Odstrániť adresu?</string>
+    <string name="settings_delete_address_confirm_body">Odstrániť „%1$s“ a jej nastavenia odpadu?</string>
+    <string name="btn_cancel">Zrušiť</string>
+    <string name="btn_remove">Odstrániť</string>
+
+    <string name="settings_waste_header">Druhy odpadu</string>
+    <string name="settings_manage_waste">Spravovať kategórie odpadu</string>
+    <string name="settings_manage_waste_subtitle">a intervaly (%1$d vybraných)</string>
+
+    <string name="settings_reminders_header">Pripomienky</string>
+    <string name="settings_reminders_for">Adresa: %1$s</string>
+    <string name="settings_reminders_per_address_hint">Každá adresa má vlastné pripomienky. Ak chcete zmeniť inú, vyberte ju v zozname vyššie.</string>
+    <string name="settings_no_reminders">Bez pripomienok</string>
+    <string name="settings_reminder_summary_weekly">Týždenne: %1$s, %2$s</string>
+    <string name="settings_reminder_master">Upozornenia na odvoz</string>
+    <string name="settings_per_pickup_title">Pred plánovaným odvozom</string>
+    <string name="settings_remind_me">Pripomenúť</string>
+    <string name="settings_remind_same_day">V ten istý deň</string>
+    <string name="settings_remind_1_day">1 deň vopred</string>
+    <string name="settings_remind_2_days">2 dni vopred</string>
+    <string name="settings_at_time">O</string>
+
+    <string name="settings_weekly_title">Týždenný prehľad</string>
+    <string name="settings_weekly_day">Deň v týždni</string>
+
+    <string name="btn_setup_reminder">Nastaviť pripomienku</string>
+    <string name="btn_remove_reminders">Odstrániť pripomienky pre túto adresu</string>
+    <string name="reminder_saved_confirmation">Pripomienky uložené: %1$s</string>
+    <string name="reminder_saved_inexact">Pripomienky boli uložené, môžu však prísť neskoro. Ak ich chcete dostávať načas, povoľte presné budíky.</string>
+    <string name="reminder_same_day_too_late">Nádoby musia byť vonku do 06:00, preto musí pripomienka v ten istý deň prísť skôr.</string>
+    <string name="reminder_disabled_confirmation">Pripomienky vypnuté: %1$s</string>
+    <string name="reminders_removed_confirmation">Pripomienky odstránené: %1$s</string>
+    <string name="reminder_select_at_least_one_mode">Zapnite aspoň jeden typ pripomienky.</string>
+    <string name="notification_permission_denied">Upozornenia sú zablokované. Povoľte ich v nastaveniach aplikácie.</string>
+    <string name="btn_open_settings">Otvoriť nastavenia</string>
+
+    <string name="settings_appearance_header">Vzhľad</string>
+    <string name="theme_system">Systém</string>
+    <string name="theme_light">Svetlý</string>
+    <string name="theme_dark">Tmavý</string>
+
+    <string name="settings_language_header">Jazyk</string>
+    <string name="lang_de">Deutsch</string>
+    <string name="lang_en">English</string>
+    <string name="lang_sk">Slovenčina</string>
+    <string name="lang_hu">Magyar</string>
+
+    <string name="settings_more_info_header">Ďalšie informácie</string>
+    <string name="settings_gabl_website">Otvoriť webovú stránku GABL</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_pickup_name">Pripomienky odvozu</string>
+    <string name="notif_channel_pickup_desc">Pripomienky pred plánovaným odvozom odpadu</string>
+    <string name="notif_channel_weekly_name">Týždenný prehľad odvozu</string>
+    <string name="notif_channel_weekly_desc">Týždenný prehľad nadchádzajúcich odvozov odpadu</string>
+    <string name="notif_pickup_title">Odvoz odpadu (%1$s)</string>
+    <string name="notif_weekly_title">Odvoz odpadu tento týždeň</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash_bg_light">#F7F8F6</color>
+    <color name="splash_bg_dark">#101411</color>
+    <style name="Theme.GablCalendar" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/splash_bg_light</item>
+    </style>
+</resources>
