@@ -271,4 +271,17 @@ class ReminderCalculatorTest {
         val due = ReminderCalculator.findDueWeeklySummaries(at(sunday, 12, 0), at(sunday, 18, 0), all)
         assertEquals(listOf("1"), due.single().entries.map { it.address.id })
     }
+
+    @Test
+    fun `the closed weekly notification mentions every pickup`() {
+        val weekly = ReminderConfig(enabled = true, weeklySummaryEnabled = true)
+        val sunday = monday.minusDays(1)
+        val pairs = schedules(monday, monday.plusDays(2), monday.plusDays(4), reminders = weekly)
+
+        val summary = ReminderCalculator.findDueWeeklySummaries(at(sunday, 12, 0), at(sunday, 18, 0), pairs).single()
+
+        assertEquals(3, summary.entries.size)
+        assertEquals("Mon Restmüll · Wed Restmüll · Fri Restmüll", ReminderCalculator.formatWeeklyPreview(summary, "en"))
+        assertEquals(3, ReminderCalculator.formatWeeklyBody(summary, "en", totalAddressCount = 1).lines().size)
+    }
 }

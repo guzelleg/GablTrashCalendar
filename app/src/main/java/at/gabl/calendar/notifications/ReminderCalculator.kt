@@ -251,6 +251,24 @@ object ReminderCalculator {
         }
     }
 
+    /**
+     * One-line version of the weekly summary for the closed notification, for example
+     * "Mon Residual waste · Wed Paper". The window is seven days long, so weekdays are unambiguous.
+     */
+    fun formatWeeklyPreview(payload: WeeklySummaryPayload, languageCode: String): String {
+        val dayFmt = DateTimeFormatter.ofPattern("EEE", Locale.forLanguageTag(languageCode))
+        return payload.entries
+            .groupBy { it.date }
+            .map { (date, lines) ->
+                val categories = lines
+                    .flatMap { it.occurrences }
+                    .map { it.categoryName.resolve(languageCode) }
+                    .distinct()
+                date.format(dayFmt) + " " + categories.joinToString(", ")
+            }
+            .joinToString(" · ")
+    }
+
     fun formatWeeklyBody(
         payload: WeeklySummaryPayload,
         languageCode: String,

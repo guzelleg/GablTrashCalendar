@@ -86,6 +86,7 @@ object NotificationHelper {
             channelId = CHANNEL_PICKUP,
             notificationId = NOTIF_ID_PICKUP,
             title = title,
+            preview = body.replace("\n", " · "),
             body = body,
             tag = tag
         )
@@ -94,18 +95,22 @@ object NotificationHelper {
     fun showWeeklySummaryNotification(
         context: Context,
         language: AppLanguage,
+        pickupCount: Int,
+        preview: String,
         body: String,
         tag: String
     ) {
         if (!hasNotificationPermission(context)) return
         val locCtx = localizedContext(context, language)
-        val title = locCtx.getString(R.string.notif_weekly_title)
+        val baseTitle = locCtx.getString(R.string.notif_weekly_title)
+        val title = if (pickupCount > 1) "$baseTitle ($pickupCount)" else baseTitle
 
         postNotification(
             context = context,
             channelId = CHANNEL_WEEKLY,
             notificationId = NOTIF_ID_WEEKLY,
             title = title,
+            preview = preview,
             body = body,
             tag = tag
         )
@@ -116,6 +121,7 @@ object NotificationHelper {
         channelId: String,
         notificationId: Int,
         title: String,
+        preview: String,
         body: String,
         tag: String
     ) {
@@ -132,7 +138,8 @@ object NotificationHelper {
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification_bin)
             .setContentTitle(title)
-            .setContentText(body.lineSequence().firstOrNull().orEmpty())
+            // Closed notifications show a single line, so it has to mention every pickup
+            .setContentText(preview)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(contentPendingIntent)

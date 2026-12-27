@@ -127,6 +127,8 @@ object ReminderScheduler {
             NotificationHelper.showWeeklySummaryNotification(
                 context = context,
                 language = state.language,
+                pickupCount = summary.entries.size,
+                preview = ReminderCalculator.formatWeeklyPreview(summary, languageCode),
                 body = ReminderCalculator.formatWeeklyBody(summary, languageCode, addressCount),
                 tag = notificationTag(summary.windowStart, summary.entries.map { it.address.id })
             )
