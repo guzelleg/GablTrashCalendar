@@ -140,6 +140,12 @@ fun AddressLookupScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant
             )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = appString(R.string.unofficial_short),
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurfaceVariant
+            )
 
             Spacer(modifier = Modifier.height(18.dp))
 

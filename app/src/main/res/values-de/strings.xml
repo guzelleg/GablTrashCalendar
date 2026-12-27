@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">GABL Müllabfuhrkalender</string>
+    <string name="app_name">Müllkalender Bruck an der Leitha</string>
     <string name="region_bruck">Bezirk Bruck an der Leitha</string>
 
     <!-- Onboarding: Address Lookup -->
-    <string name="address_title">GABL Müllabfuhrkalender</string>
+    <string name="address_title">Müllkalender Bruck an der Leitha</string>
     <string name="address_subtitle">Finden Sie Ihre Straße oder Gemeinde für Ihren Abfuhrkalender</string>
+    <string name="unofficial_short">Inoffizielle App, nicht mit dem GABL verbunden</string>
     <string name="address_add_title">Adresse hinzufügen</string>
     <string name="address_search_placeholder">Straße, Ort oder Gemeinde suchen…</string>
     <string name="address_no_results">Keine passende Adresse im Bezirk Bruck an der Leitha gefunden.</string>
@@ -95,6 +96,7 @@
 
     <string name="settings_more_info_header">Weitere Informationen</string>
     <string name="settings_gabl_website">GABL-Website öffnen</string>
+    <string name="unofficial_notice">Dies ist eine inoffizielle App. Sie steht in keiner Verbindung zum GABL und wird nicht von ihm unterstützt. Die Termine stammen aus den vom GABL veröffentlichten Kalendern. Im Zweifel gelten die Angaben auf www.gabl.gv.at.</string>
 
     <!-- Notifications -->
     <string name="notif_channel_pickup_name">Abhol-Erinnerungen</string>

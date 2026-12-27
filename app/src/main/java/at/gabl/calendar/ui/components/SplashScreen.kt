@@ -87,7 +87,7 @@ fun GablSplashScreen(modifier: Modifier = Modifier) {
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = appString(R.string.region_bruck),
+                text = appString(R.string.unofficial_short),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
                 textAlign = TextAlign.Center

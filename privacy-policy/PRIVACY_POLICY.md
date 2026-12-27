@@ -1,13 +1,13 @@
 # Datenschutzerklärung / Privacy Policy
 
-## Datenschutzerklärung – GABL Müllabfuhrkalender (Deutsch)
+## Datenschutzerklärung – Müllkalender Bruck an der Leitha (Deutsch)
 
-- **App:** GABL Müllabfuhrkalender (`com.guzelgimadieva.trash`)
+- **App:** Müllkalender Bruck an der Leitha (`com.guzelgimadieva.trash`)
 - **Entwicklerin / Verantwortliche:** Guzel Gimadieva
 - **Stand:** 27. Dezember 2026
 
 ### 1. Überblick: Keine Datenerhebung oder Datenweitergabe
-Die Android-App **GABL Müllabfuhrkalender** arbeitet vollständig **offline** auf Ihrem Endgerät. Die App erhebt, überträgt, speichert auf externen Servern oder teilt **keinerlei personenbezogene oder sensible Nutzerdaten**. Die App fordert keine Internetberechtigung (`android.permission.INTERNET`) an und enthält keine Werbe-, Tracking- oder Analyse-SDKs Dritter.
+Die Android-App **Müllkalender Bruck an der Leitha** arbeitet vollständig **offline** auf Ihrem Endgerät. Die App erhebt, überträgt, speichert auf externen Servern oder teilt **keinerlei personenbezogene oder sensible Nutzerdaten**. Die App fordert keine Internetberechtigung (`android.permission.INTERNET`) an und enthält keine Werbe-, Tracking- oder Analyse-SDKs Dritter.
 
 ### 2. Lokale Datenspeicherung auf Ihrem Gerät
 Damit die App Ihren persönlichen Abfuhrkalender anzeigen kann, werden folgende Einstellungen **ausschließlich lokal auf Ihrem Gerät** gespeichert (mittels Android Jetpack DataStore):
@@ -31,14 +31,14 @@ E-Mail: gimadieva@gmail.com
 
 ---
 
-## Privacy Policy – GABL Waste Collection Calendar (English)
+## Privacy Policy – Waste Calendar Bruck an der Leitha (English)
 
-- **App:** GABL Waste Collection Calendar (`com.guzelgimadieva.trash`)
+- **App:** Waste Calendar Bruck an der Leitha (`com.guzelgimadieva.trash`)
 - **Developer / Controller:** Guzel Gimadieva
 - **Effective Date:** December 27, 2026
 
 ### 1. Overview: Zero Data Collection or Sharing
-**GABL Waste Collection Calendar** operates completely **offline** on your device. The app does **not** collect, transmit, store on external servers, sell, or share any personal or sensitive user data. The app does not request Android's `INTERNET` permission and contains no third-party analytics, advertising, or tracking SDKs.
+**Waste Calendar Bruck an der Leitha** operates completely **offline** on your device. The app does **not** collect, transmit, store on external servers, sell, or share any personal or sensitive user data. The app does not request Android's `INTERNET` permission and contains no third-party analytics, advertising, or tracking SDKs.
 
 ### 2. Local On-Device Storage
 To display your personalized pickup schedule, the following preferences are stored **exclusively locally on your device** (using Android Jetpack DataStore):

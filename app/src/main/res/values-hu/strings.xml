@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">GABL hulladékszállítási naptár</string>
+    <string name="app_name">Hulladéknaptár Bruck an der Leitha</string>
     <string name="region_bruck">Bruck an der Leitha járás</string>
 
     <!-- Onboarding: Address Lookup -->
-    <string name="address_title">GABL hulladékszállítási naptár</string>
+    <string name="address_title">Hulladéknaptár Bruck an der Leitha</string>
     <string name="address_subtitle">Keresse meg utcáját vagy települését a hulladéknaptár megtekintéséhez</string>
+    <string name="unofficial_short">Nem hivatalos alkalmazás, nem áll kapcsolatban a GABL-lal</string>
     <string name="address_add_title">Cím hozzáadása</string>
     <string name="address_search_placeholder">Utca, településrész vagy község keresése…</string>
     <string name="address_no_results">Nem található megfelelő cím a Bruck an der Leitha régióban.</string>
@@ -95,6 +96,7 @@
 
     <string name="settings_more_info_header">További információk</string>
     <string name="settings_gabl_website">A GABL weboldalának megnyitása</string>
+    <string name="unofficial_notice">Ez egy nem hivatalos alkalmazás. Nem áll kapcsolatban a GABL-lal, és a GABL nem támogatja. Az időpontok a GABL által közzétett naptárakból származnak. Kétség esetén a www.gabl.gv.at oldalon található adatok érvényesek.</string>
 
     <!-- Notifications -->
     <string name="notif_channel_pickup_name">Szállítási emlékeztetők</string>

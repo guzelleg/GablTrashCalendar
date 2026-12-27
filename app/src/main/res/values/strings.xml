@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">GABL Waste Collection Calendar</string>
+    <string name="app_name">Waste Calendar Bruck an der Leitha</string>
     <string name="region_bruck">Bruck an der Leitha District</string>
 
     <!-- Onboarding: Address Lookup -->
-    <string name="address_title">GABL Waste Collection Calendar</string>
+    <string name="address_title">Waste Calendar Bruck an der Leitha</string>
     <string name="address_subtitle">Find your street or municipality to view your pickup calendar</string>
+    <string name="unofficial_short">Unofficial app, not affiliated with GABL</string>
     <string name="address_add_title">Add Address</string>
     <string name="address_search_placeholder">Search street, village, or town…</string>
     <string name="address_no_results">No matching address found in Bruck an der Leitha region.</string>
@@ -95,6 +96,7 @@
 
     <string name="settings_more_info_header">More information</string>
     <string name="settings_gabl_website">Open GABL website</string>
+    <string name="unofficial_notice">This is an unofficial app. It is not affiliated with or endorsed by GABL. The dates come from the calendars published by GABL. If in doubt, the information at www.gabl.gv.at applies.</string>
 
     <!-- Notifications -->
     <string name="notif_channel_pickup_name">Pickup Reminders</string>

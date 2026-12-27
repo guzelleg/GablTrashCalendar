@@ -687,9 +687,17 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // 6. Link to the GABL homepage
+            // 6. Unofficial app notice and link to the GABL homepage
             SectionHeader(appString(R.string.settings_more_info_header))
             Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = appString(R.string.unofficial_notice),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
 
             Surface(
                 shape = RoundedCornerShape(16.dp),
